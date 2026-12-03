@@ -13,7 +13,7 @@ The Python binding moves to the Carve 0.2 engine. Trees, diagnostics and options
 ### Breaking
 
 - The binding runs the Carve 0.2 engine through its public JSON API. Render, parse and lint return 0.2 result records and take 0.2 option dictionaries; raw HTML is off by default (#129, #131).
-- Building from source needs Rust 1.88 or newer, matching the engine (#135, markup-carve/carve-rs#4444).
+- Building from source needs Rust 1.89 or newer, matching the engine (#135).
 
 ### Improvements
 
