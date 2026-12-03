@@ -2,7 +2,7 @@
 name = "python-carve"
 version = "0.1.13"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Python bindings (PyO3) for the Carve markup language, over the carve-rs engine."
 license = "MIT"
 repository = "https://github.com/markup-carve/carve-py"
@@ -32,6 +32,6 @@ pyo3 = { version = "0.27", features = ["abi3-py38", "extension-module"] }
 # Rust engine repository's main branch, fetched from the exact commit here.
 # src/lib.rs names it `::carve` because this extension module is also `carve`.
 # This does not publish an engine or a Python package.
-carve = { git = "https://github.com/markup-carve/carve-rs", rev = "efbd280c26fbed61bea9d3e6d400d063701a1bfb", package = "carve-lang" }
+carve = { git = "https://github.com/markup-carve/carve-rs", rev = "d943d36d780f58c44a9b21cdd91e616f2e2c978a", package = "carve-lang" }
 
 serde_json = "1"
