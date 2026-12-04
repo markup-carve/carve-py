@@ -8,7 +8,7 @@ therefore get an entry of their own.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-11-27
+## [0.2.0] - 2026-12-04
 
 The Python binding moves to the Carve 0.2 engine. Trees, diagnostics and options take the 0.2 shapes.
 

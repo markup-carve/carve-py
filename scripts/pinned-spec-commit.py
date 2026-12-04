@@ -235,7 +235,7 @@ def spec_gitlink(engine: Path, revision: str) -> str:
         corpus_pin = Path("spec-corpus-revision.txt")
         if corpus_pin.is_file():
             spec = corpus_pin.read_text().strip()
-            if FULL_REV_RE.match(spec):
+            if FULL_REV_RE.match(spec) or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", spec):
                 return spec
         fail(
             f"carve-rs {revision} has no `{SPEC_PATH}` gitlink, no `{SOURCE_COMMIT_PATH}`, "

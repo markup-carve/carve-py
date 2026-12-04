@@ -96,10 +96,10 @@ pub(crate) fn read(value: &Value) -> Result<api::Options, String> {
                         return Err(format!("unknown social field {name}"));
                     }
                 }
-                out.social = Some(Social {
-                    mention_url: social.get("mentionUrl").cloned(),
-                    tag_url: social.get("tagUrl").cloned(),
-                });
+                let mut options = Social::default();
+                options.mention_url = social.get("mentionUrl").cloned();
+                options.tag_url = social.get("tagUrl").cloned();
+                out.social = Some(options);
             }
             "includes" => {
                 if item.is_null() {

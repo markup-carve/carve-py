@@ -462,13 +462,12 @@ pub(super) fn register(
                     "close_single_quote",
                 ],
             )?;
-            let opts = ext::SmartQuotesOptions {
-                locale: string(options, "locale", "locale")?,
-                open_double_quote: string(options, "openDoubleQuote", "open_double_quote")?,
-                close_double_quote: string(options, "closeDoubleQuote", "close_double_quote")?,
-                open_single_quote: string(options, "openSingleQuote", "open_single_quote")?,
-                close_single_quote: string(options, "closeSingleQuote", "close_single_quote")?,
-            };
+            let mut opts = ext::SmartQuotesOptions::default();
+            opts.locale = string(options, "locale", "locale")?;
+            opts.open_double_quote = string(options, "openDoubleQuote", "open_double_quote")?;
+            opts.close_double_quote = string(options, "closeDoubleQuote", "close_double_quote")?;
+            opts.open_single_quote = string(options, "openSingleQuote", "open_single_quote")?;
+            opts.close_single_quote = string(options, "closeSingleQuote", "close_single_quote")?;
             Some(ext::smart_quotes(&opts))
         }
         "carve.tabNormalize" => {
