@@ -10,35 +10,21 @@ therefore get an entry of their own.
 
 ## [0.2.0] - 2026-11-27
 
+The Python binding moves to the Carve 0.2 engine. Trees, diagnostics and options take the 0.2 shapes.
+
 ### Breaking
 
-- Building the 0.2 binding now requires Rust 1.88 or newer, matching its pinned engine (markup-carve/carve-rs#4444).
-- Bind the Carve 0.2 engine on the `next2` branch through its public JSON API.
-  Render, parse, and lint now return 0.2 result records and accept 0.2 option
-  dictionaries. Raw HTML is disabled by default.
-- Preserve the Markdown, plain-text, and ANSI writer entry points with an
-  explicit "writer not available yet" error while the 0.2 engine ports them.
+- The binding runs the Carve 0.2 engine through its public JSON API. Render, parse and lint return 0.2 result records and take 0.2 option dictionaries; raw HTML is off by default (#129, #131).
+- Building from source needs Rust 1.89 or newer, matching the engine (#135).
 
 ### Improvements
 
-- Expose typed 0.2 render, parse, lint, format, import, write, and generic call
-  functions. Pin the engine to one unreleased git commit for reproducible
-  wheels.
-- Pin the renamed engine: the `carve-lang` crate on carve-rs `next2` at
-  `7fb7c249`, where `carve2` used to be.
-- `carve.fmt`, `carve.to_carve`, `carve.import_document`, and `carve.from_html`
-  work against the engine's canonical writer and HTML importer.
-- `carve.to_html(extensions=..., renderers=...)` and `carve.extensions()` select
-  the engine's standard extensions (`carve.tabs`, `carve.wiki`, `carve.cite`,
-  `carve.imgFence.img`, `carve.imgFence.image`).
-- `carve.extensions()` lists every standard extension the engine enables,
-  including the nine navigation extensions, and their options are accepted in
-  camelCase or snake_case (#141, #144, #146).
-- `carve.to_html` takes callable `renderers` and ordered `transforms`, and
-  `carve.render_with_host` renders through Python extension hosts (#133).
+- Typed render, parse, lint, format, import, write and generic call functions cover the 0.2 API (#129, #131).
+- `carve.fmt`, `carve.to_carve`, `carve.import_document` and `carve.from_html` use the engine's canonical writer and HTML importer, and the Markdown, plain-text and ANSI writers are bound (#131).
+- `carve.extensions()` lists every standard extension the engine enables, the navigation extensions included; `carve.to_html(extensions=..., renderers=...)` selects them, with options in camelCase or snake_case (#141, #143, #144, #146).
+- `carve.to_html` takes callable `renderers` and ordered `transforms`, and `carve.render_with_host` renders through Python extension hosts (#133).
 - `render()` and `to_html()` accept the `headingShift` option (#149).
-- `carve.select_include_region` and Markdown import are available again on 0.2
-  (#152).
+- `carve.select_include_region` and Markdown import are available again (#152).
 
 ## [0.1.13] - 2026-11-12
 
@@ -353,12 +339,7 @@ First release.
 - Ship abi3 wheels (`abi3-py38`), so one wheel per platform covers CPython 3.8+,
   with `carve.pyi` type stubs.
 
-[Unreleased]: https://github.com/markup-carve/carve-py/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/markup-carve/carve-py/compare/v0.1.13...v0.2.0
-[0.1.13]: https://github.com/markup-carve/carve-py/compare/v0.1.12...v0.1.13
-[0.1.12]: https://github.com/markup-carve/carve-py/compare/v0.1.11...v0.1.12
-[0.1.11]: https://github.com/markup-carve/carve-py/compare/v0.1.10...v0.1.11
-[0.1.10]: https://github.com/markup-carve/carve-py/compare/v0.1.9...v0.1.10
+[Unreleased]: https://github.com/markup-carve/carve-py/compare/v0.1.9...HEAD
 [0.1.9]: https://github.com/markup-carve/carve-py/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/markup-carve/carve-py/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/markup-carve/carve-py/compare/v0.1.6...v0.1.7

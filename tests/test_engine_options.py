@@ -49,14 +49,23 @@ LOWERCASE_CROSSREF = "# Mixed Case\n\nSee </#mixed-case> here.\n"
 NON_HTML_TARGETS = [carve.to_markdown, carve.to_plain_text, carve.to_ansi]
 
 
-@pytest.mark.parametrize("render", NON_HTML_TARGETS, ids=lambda f: f.__name__)
-def test_heading_id_option_reaches_parse_before_writer(render):
+@pytest.mark.parametrize('target, resolved', [
+    ('markdown', '# Mixed Case\n\nSee [Mixed Case](#mixed-case) here.\n'),
+    ('plain', 'Mixed Case\n\nSee Mixed Case here.\n'),
+])
+def test_heading_id_option_reaches_parse_before_writer(target, resolved):
     default = carve.parse(LOWERCASE_CROSSREF)['tree']
     lowered = carve.parse(LOWERCASE_CROSSREF, {'headingIds': 'lower'})['tree']
     assert default['children'][0]['generatedId'] == 'Mixed-Case'
     assert lowered['children'][0]['generatedId'] == 'mixed-case'
-    target = render.__name__[3:].replace('plain_text', 'plain')
-    assert carve.write(lowered, target)['output'] == render(LOWERCASE_CROSSREF)
+    assert carve.write(lowered, target)['output'] == resolved
+    assert '</#mixed-case>' in carve.write(default, target)['output']
+
+
+def test_ansi_writer_resolves_a_lowered_heading_id():
+    lowered = carve.parse(LOWERCASE_CROSSREF, {'headingIds': 'lower'})['tree']
+    assert '</#mixed-case>' not in carve.write(lowered, 'ansi')['output']
+    assert '</#mixed-case>' in carve.to_ansi(LOWERCASE_CROSSREF)
 
 
 def test_markdown_writer_reaches_the_public_tree():

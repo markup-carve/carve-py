@@ -1,13 +1,12 @@
 # carve-py on Carve 0.2
 
-The `carve-lang` distribution binds the Carve 0.2 Rust engine to Python. Install
-it from PyPI:
+The `carve-lang` distribution binds the Carve 0.2 Rust engine to Python. Install it from PyPI:
 
 ```sh
 python -m pip install "carve-lang>=0.2,<0.3"
 ```
 
-To build a wheel from a checkout instead, use Rust 1.88 or newer:
+To build a wheel from a checkout instead, use Rust 1.89 or newer:
 
 ```sh
 python -m pip install maturin
