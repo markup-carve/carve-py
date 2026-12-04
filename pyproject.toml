@@ -44,6 +44,7 @@ module-name = "carve"
 features = ["pyo3/extension-module"]
 exclude = [
     ".github/**",
+    ".changelog-exempt",
     ".gitattributes",
     ".gitignore",
     "scripts/**",
