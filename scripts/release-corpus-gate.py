@@ -176,7 +176,8 @@ def check_the_corpus_is_the_engines(conformance, engine, revision):
         )
         if vendored.returncode != 0:
             fail(f"carve-rs {revision[:12]} has no spec-conformance/{name}; it is not a 0.2 engine.")
-        if local.read_bytes() != vendored.stdout:
+        # Git for Windows checks the spec out with CRLF; `git show` prints LF.
+        if local.read_bytes().replace(b"\r\n", b"\n") != vendored.stdout:
             fail(
                 f"{local} differs from spec-conformance/{name} at carve-rs {revision[:12]}. "
                 "The spec checkout is not the corpus the pinned engine was written against."
