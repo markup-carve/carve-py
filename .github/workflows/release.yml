@@ -492,8 +492,8 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           printf '%s\n' "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          if printf '%s\n' "$RESULTS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' >/dev/null; then
-            echo "::error::a release-path job failed or was cancelled"
+          if printf '%s\n' "$RESULTS" | jq -e 'any(.[]; .result != "success" and .result != "skipped")' >/dev/null; then
+            echo "::error::a release-path job neither passed nor was skipped"
             exit 1
           fi
 

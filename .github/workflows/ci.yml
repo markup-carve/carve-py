@@ -9,7 +9,7 @@ on:
 
 jobs:
   msrv:
-    name: Build on Rust 1.88
+    name: Build on Rust 1.89
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: markup-carve/carve
-          ref: 564db8cba361257752c597c3ceb52a39a5cbcd8c
+          ref: 0.2.0
           path: spec-02
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v7

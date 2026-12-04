@@ -71,17 +71,11 @@ fn register(
     renderers: Vec<(Channel, Box<dyn Renderer>)>,
     transform: Option<Box<dyn DocumentTransform>>,
 ) -> PyResult<()> {
-    host.register_extension(Extension {
-        declaration: ExtensionDeclaration {
-            name,
-            version,
-            required: false,
-            slots: Vec::new(),
-        },
-        renderers,
-        transform,
-    })
-    .map_err(|e| super::CarveError::new_err(e.to_string()))
+    let mut extension = Extension::new(ExtensionDeclaration::new(name, version));
+    extension.renderers = renderers;
+    extension.transform = transform;
+    host.register_extension(extension)
+        .map_err(|e| super::CarveError::new_err(e.to_string()))
 }
 
 pub(super) fn render_host(
