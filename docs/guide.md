@@ -5,6 +5,17 @@ imported as `carve`) at the version in `Cargo.lock`. Its Python functions
 return dictionaries with the same camelCase keys as the public Rust JSON boundary. The [type stub](../carve.pyi) documents
 the records.
 
+## Build from source
+
+Building a wheel from a checkout requires Rust 1.89 or newer and `maturin`
+1.5 or newer, below 2.0.
+
+```sh
+python -m pip install "maturin>=1.5,<2"
+maturin build --release --out dist
+python -m pip install dist/*.whl
+```
+
 ## Render and parse
 
 ```python
@@ -123,11 +134,22 @@ carve.to_html(":wiki[Guide]", extensions=[
 ```
 
 `renderers` also accepts Python callables through the native host. A callable
-handles both channels; a dictionary with `interactive` and `static` keys selects
-channels separately. Use `carve.render_with_host(source, tree=tree, renderers=...,
-transforms=...)` for a supplied extension tree. A transform receives a copy of
-the resolved JSON-shaped document and returns a document. The engine reports a
-failed callback as `extension-renderer-failed` or `extension-transform-failed`.
+handles both channels; a dictionary with `interactive` and `static` callables
+selects each channel. The renderer receives a JSON-shaped declared extension
+node and returns trusted HTML. Ordered transforms receive a JSON-shaped resolved
+document and return the edited document. Pass `tree=` to
+`carve.render_with_host` for an already declared extension tree.
+
+```python
+import carve
+
+result = carve.render_with_host("# Guide", transforms=[lambda tree: tree])
+print(result["html"])
+```
+
+A renderer exception or non-string result emits `extension-renderer-failed`
+and renders the node's fallback. A failed transform emits
+`extension-transform-failed` and keeps the prior document view.
 This host path reads the 0.2 render options, including `mode`, `profile`, `symbols`, `urlPolicy`, and `includes`. A renderer dictionary can set `version` when a source transform introduces a declaration; a supplied tree provides its declared version automatically.
 
 ## Pending engine features
