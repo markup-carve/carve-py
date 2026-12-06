@@ -162,7 +162,7 @@ pub(crate) fn read(value: &Value) -> Result<api::Options, String> {
                     .map(|v| text("codeBlockRenderer.result", v).map(str::to_string))
                     .transpose()?;
                 out.code_block_renderer = Some(CodeBlockRenderer::new(move |node, default| {
-                    let own = node.get("syntax").and_then(Value::as_str).unwrap_or("");
+                    let own = node.syntax.unwrap_or("");
                     if syntax.as_deref().is_some_and(|s| s != own) {
                         return None;
                     }

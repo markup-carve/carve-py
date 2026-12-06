@@ -41,9 +41,14 @@ fn json_value(value: &Bound<'_, PyAny>) -> PyResult<Value> {
 
 struct PythonRenderer(Py<PyAny>);
 impl Renderer for PythonRenderer {
-    fn render(&self, node: &Value, _cx: &RenderContext<'_>) -> Result<String, api::Error> {
+    fn render(
+        &self,
+        node: &api::ast::ArenaNode<'_>,
+        _cx: &RenderContext<'_>,
+    ) -> Result<String, api::Error> {
         Python::attach(|py| {
-            let arg = python_value(py, node).map_err(engine_error)?;
+            let value = serde_json::to_value(node).map_err(engine_error)?;
+            let arg = python_value(py, &value).map_err(engine_error)?;
             let result = self.0.call1(py, (arg,)).map_err(engine_error)?;
             result.extract::<String>(py).map_err(engine_error)
         })
