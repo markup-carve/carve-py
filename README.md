@@ -1,5 +1,9 @@
 # carve-py
 
+[![CI](https://img.shields.io/github/actions/workflow/status/markup-carve/carve-py/ci.yml?branch=main&label=CI)](https://github.com/markup-carve/carve-py/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/carve-lang)](https://pypi.org/project/carve-lang/)
+[![License](https://img.shields.io/github/license/markup-carve/carve-py)](LICENSE)
+
 `carve-lang` provides Python bindings to the Carve markup engine for Python applications. See the [Carve documentation](https://markup-carve.github.io/carve/) for the language.
 
 ## Install
