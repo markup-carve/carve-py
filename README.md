@@ -31,7 +31,3 @@ Raw HTML in the source is escaped by default.
 - [Carve documentation](https://markup-carve.github.io/carve/)
 - [Python guide](https://github.com/markup-carve/carve-py/blob/main/docs/guide.md)
 - [Documentation index](https://github.com/markup-carve/carve-py/blob/main/docs/README.md)
-
-## License
-
-[MIT](https://github.com/markup-carve/carve-py/blob/main/LICENSE).
