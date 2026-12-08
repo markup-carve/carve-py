@@ -553,7 +553,7 @@ fn select_include_region(
                 )))
             }
         };
-        ::carve::include::region_lines(&source.0, name, code).map_err(|reason| {
+        ::carve::api::region_lines(&source.0, name, code).map_err(|reason| {
             let error = IncludeRegionError::new_err(format!(
                 "include-region-invalid: region {name:?} {reason}"
             ));
