@@ -34,15 +34,26 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: markup-carve/carve
-          ref: 0.2.0
-          path: spec-02
-      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - uses: actions/checkout@v7
+        with:
+          repository: markup-carve/carve-rs
+          path: carve-rs
+          fetch-depth: 0
+      - name: Resolve the spec commit pinned by the engine
+        id: pin
+        run: |
+          spec="$(python scripts/pinned-spec-commit.py \
+            --engine carve-rs --manifest Cargo.toml --lock Cargo.lock)"
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: markup-carve/carve
+          ref: ${{ steps.pin.outputs.spec }}
+          path: spec-02
+      - uses: dtolnay/rust-toolchain@stable
       - name: Check Rust source and unwind safety
         run: |
           cargo fmt --check

@@ -7,7 +7,7 @@ import carve
 
 def note_tree():
     return {
-        "type": "document", "astVersion": "2.0",
+        "type": "document", "astVersion": "3.0",
         "extensions": [{"name": "ex.note", "version": "1", "required": False, "slots": []}],
         "children": [{"type": "block_extension", "name": "ex.note", "version": "1",
                       "children": [], "fallback": [{"type": "paragraph", "children": [

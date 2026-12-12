@@ -205,12 +205,12 @@ def test_html_import_reports_dropped_attributes():
     assert row["foreignType"] == "p"
 
 
-def test_markdown_import_past_the_depth_limit_keeps_the_source():
+def test_markdown_import_past_the_depth_limit_is_refused():
     source = '> ' * 512 + 'text\n'
-    result = carve.call({
-        'call': 'importDocument', 'source': source, 'from': 'markdown',
-    })
-    assert result['source'] == source
+    with pytest.raises(carve.CarveError, match='nesting limit'):
+        carve.call({
+            'call': 'importDocument', 'source': source, 'from': 'markdown',
+        })
 
 
 # --- Engine language surface ---------------------------------------------
