@@ -553,16 +553,20 @@ fn select_include_region(
                 )))
             }
         };
-        ::carve::api::region_lines(&source.0, name, code).map_err(|reason| {
-            let error = IncludeRegionError::new_err(format!(
-                "include-region-invalid: region {name:?} {reason}"
-            ));
-            error
-                .value(py)
-                .setattr("rule", "include-region-invalid")
-                .expect("IncludeRegionError metadata");
-            error
-        })
+        let mut options = ::carve::api::RegionOptions::default();
+        options.code = code;
+        ::carve::api::include_region(&source.0, name, &options)
+            .map_err(|reason| {
+                let error = IncludeRegionError::new_err(format!(
+                    "include-region-invalid: region {name:?} {reason}"
+                ));
+                error
+                    .value(py)
+                    .setattr("rule", "include-region-invalid")
+                    .expect("IncludeRegionError metadata");
+                error
+            })
+            .map(|region| (region.start, region.end))
     })
 }
 

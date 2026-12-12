@@ -138,7 +138,7 @@ pub(super) fn register(
                 opts.target = v;
             }
             if let Some(v) = string(options, "rel", "rel")? {
-                opts.rel = v;
+                opts.rel = v.split_whitespace().map(str::to_string).collect();
             }
             if let Some(v) = boolean(options, "nofollow", "nofollow")? {
                 opts.nofollow = v;
@@ -277,7 +277,7 @@ pub(super) fn register(
         }
         "carve.tocPlacement" => {
             keys(options, &[])?;
-            Some(ext::toc_placement())
+            Some(ext::toc_placement(ext::TocPlacementOptions::default()))
         }
         "carve.autolink" => {
             keys(options, &["allowedSchemes", "allowed_schemes"])?;
@@ -436,7 +436,10 @@ pub(super) fn register(
                     value
                         .as_array()
                         .ok_or("option bibliography must be a list")?
-                        .clone(),
+                        .iter()
+                        .cloned()
+                        .map(ext::CslItem::from)
+                        .collect(),
                 );
             }
             Some(ext::citations(opts))
@@ -468,13 +471,16 @@ pub(super) fn register(
             opts.close_double_quote = string(options, "closeDoubleQuote", "close_double_quote")?;
             opts.open_single_quote = string(options, "openSingleQuote", "open_single_quote")?;
             opts.close_single_quote = string(options, "closeSingleQuote", "close_single_quote")?;
-            Some(ext::smart_quotes(&opts))
+            Some(ext::smart_quotes(opts))
         }
         "carve.tabNormalize" => {
             keys(options, &["width"])?;
             Some(
-                ext::tab_normalize(count(options, "width", "width")?.unwrap_or(2))
-                    .map_err(|e| e.to_string())?,
+                ext::tab_normalize(
+                    ext::TabNormalizeOptions::default()
+                        .with_width(count(options, "width", "width")?.unwrap_or(2)),
+                )
+                .map_err(|e| e.to_string())?,
             )
         }
         "carve.fencedRender.abc"
@@ -536,8 +542,12 @@ pub(super) fn register(
         })
         .map_err(|e| e.to_string())
     } else {
-        host.enable_standard(name, renderer)
-            .map_err(|e| e.to_string())
+        host.enable_standard(
+            name.parse::<api::StandardExtension>()
+                .map_err(|e| e.to_string())?,
+            renderer,
+        )
+        .map_err(|e| e.to_string())
     }
     .map_err(|e| format!("extension {name}: {e}"))
 }

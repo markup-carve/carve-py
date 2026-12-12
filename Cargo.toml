@@ -1,6 +1,6 @@
 [package]
 name = "python-carve"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Python bindings (PyO3) for the Carve markup language, over the carve-rs engine."
@@ -30,6 +30,6 @@ pyo3 = { version = "0.27", features = ["abi3-py38", "extension-module"] }
 # --- Carve engine dependency ---------------------------------------------
 # The published `carve-lang` crate exposes library `carve`. The local
 # extension module is also `carve`, so src/lib.rs refers to `::carve`.
-carve = { version = "=0.2.0", package = "carve-lang" }
+carve = { git = "https://github.com/markup-carve/carve-rs.git", rev = "6eefecd658b323562a6bc4e2a304c9e188597ba4", package = "carve-lang" }
 
 serde_json = "1"
