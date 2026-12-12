@@ -19,7 +19,7 @@ def test_root_carries_exactly_the_three_fields():
 
     # C2-A-008 and C2-A-009 add the version and resolved stages to the root.
     assert sorted(ast) == ["astVersion", "children", "srcByteLength", "stages", "type"]
-    assert ast["astVersion"] == "2.0"
+    assert ast["astVersion"] == "3.0"
     assert ast["type"] == "document"
     types = [child["type"] for child in ast["children"]]
     assert types == ["frontmatter", "paragraph", "footnote"]

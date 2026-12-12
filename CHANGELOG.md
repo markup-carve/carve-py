@@ -8,6 +8,24 @@ therefore get an entry of their own.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+Built on carve 0.2.1. The Python binding moves to a minor version because parsed trees use AST 3.0, which readers of AST 2.0 must update for.
+
+### Breaking
+
+- Parsed trees use AST 3.0, with node identity in the core `id` field. AST 2.x input is refused by the new engine.
+- Arrow parsing follows the 0.2.1 spelling table: `<=>` is text, while the six long-arrow spellings produce long-arrow nodes. Code that matches every smart punctuation kind must handle them.
+
+### Fixes
+
+- Host renderer callbacks work with the engine's typed extension nodes and keep their Python dictionary input (#160).
+- The binding imports engine functionality through its public `api` paths (#161).
+
+### Improvements
+
+- Standard extension options and native render callbacks follow the typed 0.2.1 engine API.
+
 ## [0.2.0] - 2026-12-04
 
 The Python binding moves to the Carve 0.2 engine. Trees, diagnostics and options take the 0.2 shapes.
