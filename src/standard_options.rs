@@ -129,6 +129,7 @@ pub(super) fn register(
     name: &str,
     options: &Map<String, Value>,
     renderer: bool,
+    aria: bool,
 ) -> Result<(), String> {
     let bundle = match name {
         "carve.externalLinks" => {
@@ -542,10 +543,17 @@ pub(super) fn register(
         })
         .map_err(|e| e.to_string())
     } else {
+        let settings = api::StandardOptions::new()
+            .with_renderer(renderer)
+            .with_tabs_mode(if aria {
+                ext::TabsMode::Aria
+            } else {
+                ext::TabsMode::Css
+            });
         host.enable_standard(
             name.parse::<api::StandardExtension>()
                 .map_err(|e| e.to_string())?,
-            renderer,
+            settings,
         )
         .map_err(|e| e.to_string())
     }

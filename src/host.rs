@@ -6,6 +6,9 @@ use ::carve::api::{
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyDict, PyList, PyString};
 use serde_json::Value;
+use std::sync::{Arc, RwLock};
+
+type Declarations = Arc<RwLock<Vec<ExtensionDeclaration>>>;
 
 pub(super) fn has_configured_extensions(options: &Bound<'_, PyDict>) -> bool {
     options
@@ -36,13 +39,17 @@ fn json_value(value: &Bound<'_, PyAny>) -> PyResult<Value> {
     serde_json::from_str(&text).map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
 }
 
-struct PythonRenderer(Py<PyAny>);
+struct PythonRenderer {
+    callback: Py<PyAny>,
+    declarations: Declarations,
+}
 impl Renderer for PythonRenderer {
     fn render(&self, node: &api::ast::Node, _cx: &RenderContext<'_>) -> Result<Output, api::Error> {
         Python::attach(|py| {
-            let value = callback_node_value(node)?;
+            let declarations = self.declarations.read().map_err(engine_error)?;
+            let value = callback_node_value(node, &declarations)?;
             let arg = python_value(py, &value).map_err(engine_error)?;
-            let result = self.0.call1(py, (arg,)).map_err(engine_error)?;
+            let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             if let Ok(html) = result.extract::<String>(py) {
                 return Ok(Output::raw(html));
             }
@@ -52,45 +59,101 @@ impl Renderer for PythonRenderer {
     }
 }
 
-fn callback_node_value(node: &api::ast::Node) -> Result<Value, api::Error> {
-    let (name, version) = match node {
-        api::ast::Node::BlockExtension(extension) => (&extension.name, Some(&extension.version)),
-        api::ast::Node::InlineExtension(extension) => (&extension.name, extension.version.as_ref()),
+fn callback_node_value(
+    node: &api::ast::Node,
+    known: &[ExtensionDeclaration],
+) -> Result<Value, api::Error> {
+    let (name, version, slots, inline) = match node {
+        api::ast::Node::BlockExtension(extension) => (
+            &extension.name,
+            Some(&extension.version),
+            extension.slots.as_ref(),
+            false,
+        ),
+        api::ast::Node::InlineExtension(extension) => (
+            &extension.name,
+            extension.version.as_ref(),
+            extension.slots.as_ref(),
+            true,
+        ),
         _ => return Err(api::Error::option("renderer", "expected extension node")),
     };
-    let declaration = ExtensionDeclaration::new(
+    let mut declaration = ExtensionDeclaration::new(
         name.to_string(),
         version.map_or("1", |v| v.as_ref()).to_string(),
     );
+    declaration.slots = slots.map_or_else(Vec::new, |slots| {
+        slots.names().map(str::to_string).collect()
+    });
+    let mut declarations = known.to_vec();
+    if let Some(existing) = declarations
+        .iter_mut()
+        .find(|row| row.name == declaration.name && row.version == declaration.version)
+    {
+        *existing = declaration;
+    } else {
+        declarations.push(declaration);
+    }
     let mut document = api::ast::Document::default();
     document.ast_version = "3.0".into();
-    document.extensions = Some(vec![declaration.clone()]);
-    document.children.push(node.clone());
-    let declarations = [declaration];
+    document.extensions = Some(declarations.clone());
+    if inline {
+        let mut paragraph = api::ast::Paragraph::default();
+        paragraph.children.push(node.clone());
+        document
+            .children
+            .push(api::ast::Node::Paragraph(Box::new(paragraph)));
+    } else {
+        document.children.push(node.clone());
+    }
     let mut options = api::TreeReadOptions::default();
     options.extensions = &declarations;
     let tree = Tree::try_from_document(&document, &options)?;
     let value: Value = serde_json::from_str(&api::encode_tree(&tree)).map_err(engine_error)?;
-    value
+    let first = value
         .get("children")
         .and_then(Value::as_array)
         .and_then(|nodes| nodes.first())
-        .cloned()
-        .ok_or_else(|| api::Error::option("renderer", "missing extension node"))
+        .ok_or_else(|| api::Error::option("renderer", "missing extension node"))?;
+    if inline {
+        first
+            .get("children")
+            .and_then(Value::as_array)
+            .and_then(|nodes| nodes.first())
+            .cloned()
+            .ok_or_else(|| api::Error::option("renderer", "missing inline extension"))
+    } else {
+        Ok(first.clone())
+    }
 }
 
-struct PythonTransform(Py<PyAny>);
+struct PythonTransform {
+    callback: Py<PyAny>,
+    declarations: Declarations,
+}
 impl DocumentTransform for PythonTransform {
     fn transform(&self, view: Tree) -> Result<Tree, api::Error> {
         Python::attach(|py| {
             let value: Value =
                 serde_json::from_str(&api::encode_tree(&view)).map_err(engine_error)?;
             let arg = python_value(py, &value).map_err(engine_error)?;
-            let result = self.0.call1(py, (arg,)).map_err(engine_error)?;
+            let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             let next = json_value(result.bind(py)).map_err(engine_error)?;
-            api::decode_tree(&next.to_string(), &api::TreeReadOptions::default())
+            let declarations = tree_declarations(&next)?;
+            let mut options = api::TreeReadOptions::default();
+            options.extensions = &declarations;
+            let tree = api::decode_tree(&next.to_string(), &options)?;
+            *self.declarations.write().map_err(engine_error)? = declarations;
+            Ok(tree)
         })
     }
+}
+
+fn tree_declarations(value: &Value) -> Result<Vec<ExtensionDeclaration>, api::Error> {
+    value.get("extensions").map_or_else(
+        || Ok(Vec::new()),
+        |rows| serde_json::from_value(rows.clone()).map_err(engine_error),
+    )
 }
 
 fn register(
@@ -121,6 +184,14 @@ pub(super) fn render_host(
     transforms: Option<&Bound<'_, PyList>>,
 ) -> PyResult<Py<PyAny>> {
     let mut host = api::Carve::new();
+    let tree_value = tree.map(json_value).transpose()?;
+    let known = tree_value
+        .as_ref()
+        .map(tree_declarations)
+        .transpose()
+        .map_err(|e| super::CarveError::new_err(e.to_string()))?
+        .unwrap_or_default();
+    let declarations = Arc::new(RwLock::new(known));
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
         super::host_options::read(&value).map_err(|e| super::option_error(py, e))?
@@ -201,7 +272,7 @@ pub(super) fn render_host(
                     false
                 };
                 if let Some(config) = configured.as_ref() {
-                    super::standard_options::register(&mut host, &name, config, selected)
+                    super::standard_options::register(&mut host, &name, config, selected, aria)
                         .map_err(|e| super::option_error(py, e))?;
                 } else {
                     let standard = name
@@ -220,7 +291,6 @@ pub(super) fn render_host(
             }
         }
     }
-    let tree_value = tree.map(json_value).transpose()?;
     if let Some(renderers) = renderers {
         for (name, config) in renderers.iter() {
             let name: String = name.extract()?;
@@ -246,8 +316,20 @@ pub(super) fn render_host(
             let mut channels: Vec<(Channel, PythonRenderer)> = Vec::new();
             if config.is_callable() {
                 let callback = config.unbind();
-                channels.push((Channel::Interactive, PythonRenderer(callback.clone_ref(py))));
-                channels.push((Channel::BuildTime, PythonRenderer(callback)));
+                channels.push((
+                    Channel::Interactive,
+                    PythonRenderer {
+                        callback: callback.clone_ref(py),
+                        declarations: Arc::clone(&declarations),
+                    },
+                ));
+                channels.push((
+                    Channel::BuildTime,
+                    PythonRenderer {
+                        callback,
+                        declarations: Arc::clone(&declarations),
+                    },
+                ));
             } else if let Ok(map) = config.cast::<PyDict>() {
                 if map.get_item("standard")?.is_some() {
                     continue;
@@ -270,7 +352,13 @@ pub(super) fn render_host(
                             ))
                         }
                     };
-                    channels.push((selected, PythonRenderer(callback.unbind())));
+                    channels.push((
+                        selected,
+                        PythonRenderer {
+                            callback: callback.unbind(),
+                            declarations: Arc::clone(&declarations),
+                        },
+                    ));
                 }
             } else if config.is_instance_of::<PyString>() {
                 let selection: String = config.extract()?;
@@ -294,13 +382,21 @@ pub(super) fn render_host(
                 format!("host.transform.{index}"),
                 "1".into(),
                 Vec::new(),
-                Some(PythonTransform(callback.unbind())),
+                Some(PythonTransform {
+                    callback: callback.unbind(),
+                    declarations: Arc::clone(&declarations),
+                }),
             )?;
         }
     }
     let rendered = if tree.is_some() {
         let value = tree_value.as_ref().expect("tree value parsed");
-        let tree = api::decode_tree(&value.to_string(), &api::TreeReadOptions::default())
+        let known = declarations
+            .read()
+            .map_err(|e| super::CarveError::new_err(e.to_string()))?;
+        let mut options = api::TreeReadOptions::default();
+        options.extensions = &known;
+        let tree = api::decode_tree(&value.to_string(), &options)
             .map_err(|e| super::CarveError::new_err(e.to_string()))?;
         host.render_tree_with_diagnostics(&tree, &opts)
     } else {
