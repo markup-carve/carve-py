@@ -49,6 +49,9 @@ def test_source_only_lint_clause_cases():
     for row in selected:
         # carve#8121: CC-3444 asks for include-not-found with no resolver.
         if row["id"] == "CC-3444":
+            assert [entry["code"] for entry in carve.lint(row["input"])["diagnostics"]] == [
+                "fence-title-syntax", "include-attributes-unused", "include-no-resolver",
+            ]
             continue
         actual = [entry["code"] for entry in carve.lint(row["input"])["diagnostics"]]
         expected = [
