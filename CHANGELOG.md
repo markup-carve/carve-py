@@ -8,6 +8,19 @@ therefore get an entry of their own.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-15
+
+Built on carve 0.2.2 (#167).
+
+### Fixes
+
+- Markdown export escapes a literal exclamation point before a link so the link stays a link when read back (#167).
+- Markdown import preserves escaped brackets in footnote labels (#167).
+
+### Improvements
+
+- The embedded engine does less work when looking up JSON node kinds and reporting parser diagnostics (#167).
+
 ## [0.2.1] - 2026-12-14
 
 Built on carve 0.2.1. Republishes the withdrawn 0.3.0 under the 0.2 line it belongs to; the package contents are the same as 0.3.0. Parsed trees use AST 3.0, which readers of AST 2.0 must update for.

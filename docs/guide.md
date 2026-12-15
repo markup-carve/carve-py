@@ -1,6 +1,6 @@
 # Carve 0.2 Python guide
 
-This package uses the published Carve 0.2 engine (`carve-lang` 0.2.1,
+This package uses the published Carve 0.2 engine (`carve-lang` 0.2.2,
 imported as `carve`) at the version in `Cargo.lock`. Its Python functions
 return dictionaries with the same camelCase keys as the public Rust JSON boundary. The [type stub](../carve.pyi) documents
 the records.
