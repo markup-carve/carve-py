@@ -47,18 +47,15 @@ def test_source_only_lint_clause_cases():
     ]
     assert len(selected) >= 371
     for row in selected:
-        # carve#8121: CC-3444 asks for include-not-found with no resolver.
-        if row["id"] == "CC-3444":
-            assert [entry["code"] for entry in carve.lint(row["input"])["diagnostics"]] == [
-                "fence-title-syntax", "include-attributes-unused", "include-no-resolver",
-            ]
-            continue
         actual = [entry["code"] for entry in carve.lint(row["input"])["diagnostics"]]
         expected = [
             entry if isinstance(entry, str) else entry["code"]
             for entry in row["expected"].get("diagnostics", [])
         ]
-        assert all(code in actual for code in expected), row["id"]
+        if row["expected"].get("diagnosticsComplete") and row["expected"].get("diagnosticsOrdered"):
+            assert actual == expected, row["id"]
+        else:
+            assert all(code in actual for code in expected), row["id"]
 
 
 def test_cc800_ordered_list_kind_split():

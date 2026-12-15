@@ -151,15 +151,6 @@ def check_the_import_is_the_wheel(wheel_path, installed_dir):
 
 CONFORMANCE_FILES = ("examples.json", "clause-cases.json")
 
-# carve#8121: CC-3444 expects a missing-file code without a resolver.
-# Refuse a changed case or changed engine output so this hold cannot go stale.
-HELD_CC_3444_EXPECTED = [
-    "fence-title-syntax", "include-attributes-unused", "include-not-found",
-]
-HELD_CC_3444_ACTUAL = [
-    "fence-title-syntax", "include-attributes-unused", "include-no-resolver",
-]
-
 
 def pinned_revision(engine, manifest, lock):
     """The carve-rs commit the lock resolved."""
@@ -217,8 +208,6 @@ def run_conformance(carve, conformance):
     print(f"population  : {len(renders)} verified render examples, {len(lints)} lint clause cases")
     if not renders or not lints:
         fail("the conformance corpus selected no cases; it must not certify a publish.")
-    if not any(row["id"] == "CC-3444" for row in lints):
-        fail("held CC-3444 is absent from the pinned lint corpus; remove or update its hold.")
 
     mismatches = []
     for row in renders:
@@ -245,16 +234,14 @@ def run_conformance(carve, conformance):
             entry if isinstance(entry, str) else entry["code"]
             for entry in row["expected"].get("diagnostics", [])
         ]
-        if row["id"] == "CC-3444":
-            if expected != HELD_CC_3444_EXPECTED or actual != HELD_CC_3444_ACTUAL:
-                mismatches.append("CC-3444 (held result changed; see carve#8121)")
-            continue
         if not all(code in actual for code in expected):
             mismatches.append(f"{row['id']} (lint: missing a reported code)")
         elif any(code in actual for code in row["expected"].get("notReported", [])):
             mismatches.append(f"{row['id']} (lint: reports a code it must not)")
         elif row["expected"].get("diagnosticsComplete") and sorted(actual) != sorted(expected):
             mismatches.append(f"{row['id']} (lint: diagnostics are not the complete list)")
+        elif row["expected"].get("diagnosticsComplete") and row["expected"].get("diagnosticsOrdered") and actual != expected:
+            mismatches.append(f"{row['id']} (lint: diagnostics out of order)")
     return len(renders) + len(lints), mismatches
 
 
@@ -289,7 +276,7 @@ def main():
             "cause; bump it, commit the regenerated Cargo.lock, and retag."
         )
 
-    print(f"conformance : {total - 1}/{total} cases pass through the wheel; CC-3444 held for carve#8121")
+    print(f"conformance : {total}/{total} cases pass through the wheel")
     print("release corpus gate: PASS")
 
 
