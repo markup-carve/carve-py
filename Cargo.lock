@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "python-carve"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "carve-lang",
  "pyo3",

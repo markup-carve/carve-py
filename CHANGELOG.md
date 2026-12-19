@@ -8,6 +8,23 @@ therefore get an entry of their own.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-19
+
+Built on carve 0.2.3 (#168).
+
+### Fixes
+
+- The bundled pyo3 and serde_json move past RUSTSEC-2026-0176, RUSTSEC-2026-0177, RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, including a stack overflow on untrusted JSON (#169).
+- Diagnostics from `parse`, `render`, `lint` and `fmt` point at the exact place in the source, also behind a byte-order mark, a NUL or CRLF line ends (#168).
+- `to_carve` and `fmt` keep underlines that end in a tag or mention, literal carets before hard breaks, table cell wraps in footnotes and multiline image alt text (#168).
+- `from_html` keeps code spans with line breaks and writes stanzas inside quotes and list items with the right prefix on every line (#168).
+- An empty `urlPolicy` option applies the default deny list instead of being refused (#168).
+
+### Improvements
+
+- Style lint checks are opt-in: nine checks, such as `heading-marker-mixed` and `table-column-arity`, run only when the `rules` option turns them on (#168).
+- Code and div fence openers accept attributes on the opening line, and HTML round trips keep frontmatter (#168).
+
 ## [0.2.2] - 2026-12-15
 
 Built on carve 0.2.2 (#167).
