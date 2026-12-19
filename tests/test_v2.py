@@ -40,6 +40,14 @@ def test_lint_and_generic_byte_input():
     assert isinstance(parsed["tree"], dict)
 
 
+def test_style_lint_checks_are_opt_in():
+    source = "= A\n\n# B\n"
+    assert carve.lint(source)["diagnostics"] == []
+    [warning] = carve.lint(source, {"rules": {"heading-marker-mixed": "on"}})["diagnostics"]
+    assert warning["code"] == "heading-marker-mixed"
+    assert source.encode("utf-8")[warning["range"]["startOffset"] : warning["range"]["endOffset"]] == b"= A"
+
+
 def test_lint_reports_utf8_byte_ranges():
     source = "é\n\n{#orphan}\n\n"
     [warning] = carve.lint(source)["diagnostics"]

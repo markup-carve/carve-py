@@ -1,6 +1,6 @@
 # Carve 0.2 Python guide
 
-This package uses the published Carve 0.2 engine (`carve-lang` 0.2.2,
+This package uses the published Carve 0.2 engine (`carve-lang` 0.2.3,
 imported as `carve`) at the version in `Cargo.lock`. Its Python functions
 return dictionaries with the same camelCase keys as the public Rust JSON boundary. The [type stub](../carve.pyi) documents
 the records.
@@ -81,6 +81,19 @@ Lint diagnostics carry `code`, `severity`, `channel`, `message`, and optional
 `path`, `range`, `file`, and `foreignType`. `range.startOffset` and
 `range.endOffset` count UTF-8 bytes, as in the 0.2 tooling contract. Convert
 them before using them as Python string indices.
+
+Style checks are off by default. Turn one on, or turn a default check off, by
+its code in the `rules` option:
+
+```python
+carve.lint(source, {"rules": {"table-column-arity": "on", "heading-marker-mixed": "on"}})
+```
+
+Since carve-lang 0.2.3 these are off unless selected: `block-opener-overindented`,
+`fence-closer-indented`, `figure-group-single-panel`, `heading-marker-mixed`,
+`list-item-block-overindented`, `plus-attach`,
+`references-placement-in-container`, `slash-emphasis-across-lines` and
+`table-column-arity`.
 
 ## Formatting and import
 
