@@ -77,8 +77,9 @@ Seven, each built and gated on its own architecture:
 Every one of them is abi3, so a wheel covers Python 3.8 and later.
 
 The arm64 wheel names `macos-26`, not `macos-latest`: on 2026-12-23 GitHub
-cancelled the `macos-latest` jobs after 15 minutes without assigning a runner,
-while a `macos-26` job started within 30 seconds.
+repeatedly cancelled `macos-latest` jobs without assigning a runner. The cause
+is arm64 runner capacity, so a `macos-26` job can queue for minutes as well. A
+job cancelled with "not acquired by Runner" ran none of its steps.
 
 Intel macOS is `macos-15-intel`, not `macos-13`: the latter queued for 26
 minutes without ever starting while the rest of the run finished, and GitHub's
