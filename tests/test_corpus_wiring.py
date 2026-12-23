@@ -16,4 +16,6 @@ def test_ci_always_has_the_corpus_wired_up_c2_t005():
     assert EXAMPLES, "CARVE_SPEC2_EXAMPLES is unset in CI, so the 0.2 conformance suite would skip"
     path = pathlib.Path(EXAMPLES)
     assert path.is_file(), f"CARVE_SPEC2_EXAMPLES={EXAMPLES} is not a file"
-    assert path.with_name("clause-cases.json").is_file(), "0.2 lint clause cases are missing"
+    # One file per lead clause; specifications up to 0.2.3 hold one clause-cases.json.
+    split = any(path.with_name("clause-cases").glob("*.json"))
+    assert split or path.with_name("clause-cases.json").is_file(), "0.2 lint clause cases are missing"

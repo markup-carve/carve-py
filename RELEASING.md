@@ -110,7 +110,7 @@ The corpus gate holds the wheel to the Carve 0.2 conformance corpus of the spec
 commit the pinned carve-rs names in `spec-data/SOURCE_COMMIT`. It runs every
 verified render example (HTML and tree) and every source-only lint clause case
 from `spec/0.2/conformance` through the built wheel, and refuses a spec checkout
-whose `examples.json` or `clause-cases.json` differs from the copy the engine
+whose `examples.json` or clause cases differ from the copy the engine
 vendors in `spec-conformance/`. A 0.2 engine declares no corpus lag, so
 `engine-behind.txt` stays empty; `python3 scripts/check-engine-behind.py
 --engine <carve-rs checkout>` checks that after an engine bump.

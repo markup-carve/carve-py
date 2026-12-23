@@ -149,7 +149,22 @@ def check_the_import_is_the_wheel(wheel_path, installed_dir):
     print(f"artifact    : {wheel.name} (sha256 {digest[:16]}), {compared} package members byte-identical to the import")
 
 
-CONFORMANCE_FILES = ("examples.json", "clause-cases.json")
+def conformance_files(conformance):
+    """examples.json and the clause cases: one file per lead clause, or the clause-cases.json of a spec up to 0.2.3."""
+    split = sorted(path.name for path in (conformance / "clause-cases").glob("*.json"))
+    return ["examples.json", *([f"clause-cases/{name}" for name in split] or ["clause-cases.json"])]
+
+
+def vendored_files(engine, revision):
+    """The same files in the copy of the pinned engine."""
+    listed = subprocess.run(
+        ["git", "-C", str(engine), "ls-tree", "-r", "--name-only", revision, "--",
+         "spec-conformance/examples.json", "spec-conformance/clause-cases", "spec-conformance/clause-cases.json"],
+        capture_output=True, check=False, text=True,
+    )
+    if listed.returncode != 0:
+        fail(f"cannot list spec-conformance/ at carve-rs {revision[:12]}: {listed.stderr.strip()}")
+    return {name.removeprefix("spec-conformance/") for name in listed.stdout.split("\n") if name}
 
 
 def pinned_revision(engine, manifest, lock):
@@ -166,7 +181,11 @@ def pinned_revision(engine, manifest, lock):
 
 def check_the_corpus_is_the_engines(conformance, engine, revision):
     """The spec checkout must hold exactly the conformance files the pinned engine vendors."""
-    for name in CONFORMANCE_FILES:
+    names = conformance_files(conformance)
+    extra = sorted(vendored_files(engine, revision) - set(names))
+    if extra:
+        fail(f"{conformance} lacks {', '.join(extra[:5])}, which carve-rs {revision[:12]} vendors.")
+    for name in names:
         local = conformance / name
         if not local.is_file():
             fail(f"{local} is missing. An absent corpus must not certify a publish.")
@@ -199,7 +218,10 @@ def run_conformance(carve, conformance):
         and row.get("status") == "verified"
         and isinstance(row.get("expected", {}).get("html"), str)
     ]
-    cases = json.loads((conformance / "clause-cases.json").read_text(encoding="utf-8"))["cases"]
+    cases = [
+        row for name in conformance_files(conformance)[1:]
+        for row in json.loads((conformance / name).read_text(encoding="utf-8"))["cases"]
+    ]
     lints = [
         row for row in cases
         if row.get("kind") == "lint" and isinstance(row.get("input"), str)
