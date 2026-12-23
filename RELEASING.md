@@ -70,15 +70,19 @@ Seven, each built and gated on its own architecture:
 | manylinux aarch64 | `ubuntu-24.04-arm` |
 | musllinux x86_64 | `ubuntu-latest`, gated in an Alpine container on it |
 | musllinux aarch64 | `ubuntu-24.04-arm`, gated in an Alpine container on it |
-| macOS arm64 | `macos-latest` |
+| macOS arm64 | `macos-26` |
 | macOS x86_64 | `macos-15-intel` |
 | Windows amd64 | `windows-latest` |
 
 Every one of them is abi3, so a wheel covers Python 3.8 and later.
 
+The arm64 wheel names `macos-26`, not `macos-latest`: on 2026-12-23 GitHub
+cancelled the `macos-latest` jobs after 15 minutes without assigning a runner,
+while a `macos-26` job started within 30 seconds.
+
 Intel macOS is `macos-15-intel`, not `macos-13`: the latter queued for 26
 minutes without ever starting while the rest of the run finished, and GitHub's
-runner-images README no longer lists it. If that label stops being served too,
+runner-images README no longer lists it. If the Intel label stops being served too,
 the entry comes OUT rather than being cross-built - a wheel with no machine to
 run it on is a wheel with no gate, and an Intel Mac falling back to the sdist is
 the smaller loss.
