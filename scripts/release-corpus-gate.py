@@ -222,7 +222,7 @@ def run_conformance(carve, conformance):
         row for name in conformance_files(conformance)[1:]
         for row in json.loads((conformance / name).read_text(encoding="utf-8"))["cases"]
     ]
-    cases.sort(key=lambda row: int(row["id"].removeprefix("CC-")))
+    cases.sort(key=lambda row: int(row["id"][3:]))
     lints = [
         row for row in cases
         if row.get("kind") == "lint" and isinstance(row.get("input"), str)
