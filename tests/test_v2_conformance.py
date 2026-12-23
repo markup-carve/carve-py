@@ -42,6 +42,7 @@ def test_source_only_lint_clause_cases():
     # One file per lead clause; specifications up to 0.2.3 hold one clause-cases.json.
     files = sorted(Path(CORPUS).with_name("clause-cases").glob("*.json")) or [Path(CORPUS).with_name("clause-cases.json")]
     rows = [row for file in files for row in json.loads(file.read_text(encoding="utf-8"))["cases"]]
+    rows.sort(key=lambda row: int(row["id"].removeprefix("CC-")))
     selected = [
         row for row in rows
         if row.get("kind") == "lint" and isinstance(row.get("input"), str)
