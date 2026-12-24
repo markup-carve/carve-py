@@ -102,8 +102,14 @@ any wheel was touched.
 
 The path used to run for the first time on the tag that spent it. It now also
 runs on `workflow_dispatch`, and on a pull request that touches the workflow,
-either gate script, the manifests or the lockfile. Both run everything except
-the upload, which is guarded on a tag ref.
+the corpus gate action, either gate script, the manifests or the lockfile.
+
+A dispatch without a version runs everything except the upload. A pull request
+builds and gates the manylinux x86_64 and macOS arm64 wheels and builds the
+sdist. There the macOS arm64 build job also runs the corpus through its wheel,
+so the pull request needs one arm64 runner. A dispatch, with or without a
+version, builds and gates every wheel in separate jobs. Both layouts run the
+same steps, from `.github/actions/corpus-gate/action.yml`.
 
 ## What the wheel embeds
 

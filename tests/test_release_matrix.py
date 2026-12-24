@@ -17,6 +17,7 @@ CI does not have is a test CI does not run.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -77,3 +78,39 @@ def test_publish_waits_for_both_gates():
         f"publish needs {sorted(required)}. A gate the upload does not wait for "
         f"is a gate that cannot stop it."
     )
+
+
+def _pull_request_skips(output: str) -> set[str]:
+    lists = re.findall(
+        rf"^ +echo '{output}=(\[.+\])' >> ", _jobs()["changes"], re.MULTILINE
+    )
+    assert len(lists) == 1, f"expected one pull request list for {output}, found {lists}"
+    return {entry["wheel"]["name"] for entry in json.loads(lists[0])}
+
+
+def test_a_pull_request_gates_each_wheel_it_builds_once():
+    jobs = _jobs()
+    assert "fromJSON(needs.changes.outputs.skip-wheels)" in jobs["build-wheels"]
+    assert "fromJSON(needs.changes.outputs.skip-gates)" in jobs["corpus-gate"]
+
+    in_build = re.findall(
+        r"^        if: github\.event_name == 'pull_request' && matrix\.wheel\.name == '([^']+)'\n"
+        r"        uses: \./\.github/actions/corpus-gate$",
+        jobs["build-wheels"],
+        re.MULTILINE,
+    )
+    assert jobs["build-wheels"].count("uses: ./.github/actions/corpus-gate") == len(in_build)
+    assert in_build == ["macos-arm64"], "macOS arm64 must need one runner on a pull request"
+
+    built = set(_entries("build-wheels")) - _pull_request_skips("skip-wheels")
+    gated = set(_entries("corpus-gate")) - _pull_request_skips("skip-gates")
+    assert sorted(built) == sorted([*gated, *in_build])
+
+
+def test_a_release_skips_no_wheel_and_no_gate():
+    changes = _jobs()["changes"]
+    other_events = changes.split('!= "pull_request" ]; then', 1)[1].split("exit 0", 1)[0]
+
+    assert 'echo "skip-wheels=[]"' in other_events
+    assert 'echo "skip-gates=[]"' in other_events
+    assert "uses: ./.github/actions/corpus-gate" in _jobs()["corpus-gate"]
