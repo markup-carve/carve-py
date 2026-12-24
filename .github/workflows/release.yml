@@ -105,7 +105,10 @@ jobs:
   # job in the run finished. GitHub's runner-images README no longer lists
   # macos-13 at all; x64 macOS is macos-15-intel (and macos-26-intel) now.
   #
-  # If that label ever stops being served too, the entry comes OUT rather than
+  # The arm64 entry names `macos-26` because `macos-latest` jobs were repeatedly
+  # cancelled without a runner. arm64 capacity is short on both, so expect a queue.
+  #
+  # If the Intel label ever stops being served too, the entry comes OUT rather than
   # being cross-built: the corpus gate runs the engine inside the wheel, so a
   # wheel with no machine to run it on is a wheel with no gate, and an Intel Mac
   # falling back to the sdist is the smaller loss. tests/test_release_matrix.py
@@ -151,7 +154,7 @@ jobs:
             target: aarch64-unknown-linux-musl
             manylinux: musllinux_1_2
           - name: macos-arm64
-            runner: macos-latest
+            runner: macos-26
           - name: macos-x86_64
             runner: macos-15-intel
           - name: windows-x86_64
@@ -251,7 +254,7 @@ jobs:
           - name: linux-aarch64
             runner: ubuntu-24.04-arm
           - name: macos-arm64
-            runner: macos-latest
+            runner: macos-26
           - name: macos-x86_64
             runner: macos-15-intel
           - name: windows-x86_64

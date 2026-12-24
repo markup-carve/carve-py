@@ -70,15 +70,20 @@ Seven, each built and gated on its own architecture:
 | manylinux aarch64 | `ubuntu-24.04-arm` |
 | musllinux x86_64 | `ubuntu-latest`, gated in an Alpine container on it |
 | musllinux aarch64 | `ubuntu-24.04-arm`, gated in an Alpine container on it |
-| macOS arm64 | `macos-latest` |
+| macOS arm64 | `macos-26` |
 | macOS x86_64 | `macos-15-intel` |
 | Windows amd64 | `windows-latest` |
 
 Every one of them is abi3, so a wheel covers Python 3.8 and later.
 
+The arm64 wheel names `macos-26`, not `macos-latest`: on 2026-12-23 GitHub
+repeatedly cancelled `macos-latest` jobs without assigning a runner. The cause
+is arm64 runner capacity, so a `macos-26` job can queue for minutes as well. A
+job cancelled with "not acquired by Runner" ran none of its steps.
+
 Intel macOS is `macos-15-intel`, not `macos-13`: the latter queued for 26
 minutes without ever starting while the rest of the run finished, and GitHub's
-runner-images README no longer lists it. If that label stops being served too,
+runner-images README no longer lists it. If the Intel label stops being served too,
 the entry comes OUT rather than being cross-built - a wheel with no machine to
 run it on is a wheel with no gate, and an Intel Mac falling back to the sdist is
 the smaller loss.
@@ -110,7 +115,7 @@ The corpus gate holds the wheel to the Carve 0.2 conformance corpus of the spec
 commit the pinned carve-rs names in `spec-data/SOURCE_COMMIT`. It runs every
 verified render example (HTML and tree) and every source-only lint clause case
 from `spec/0.2/conformance` through the built wheel, and refuses a spec checkout
-whose `examples.json` or `clause-cases.json` differs from the copy the engine
+whose `examples.json` or clause cases differ from the copy the engine
 vendors in `spec-conformance/`. A 0.2 engine declares no corpus lag, so
 `engine-behind.txt` stays empty; `python3 scripts/check-engine-behind.py
 --engine <carve-rs checkout>` checks that after an engine bump.
