@@ -238,6 +238,19 @@ fn register(
         .map_err(|e| super::engine_error(py, &e))
 }
 
+/// The engine's own error for render options the host reader refused, with its full record.
+fn engine_refusal(options: &Bound<'_, PyDict>) -> Option<PyErr> {
+    let py = options.py();
+    let options = options.copy().ok()?;
+    for host_owned in ["extensions", "renderers"] {
+        if options.contains(host_owned).ok()? {
+            options.del_item(host_owned).ok()?;
+        }
+    }
+    let request = super::request(py, "render", Some(""), Some(options)).ok()?;
+    super::execute(py, &request).err()
+}
+
 pub(super) fn render_host(
     py: Python<'_>,
     source: &str,
@@ -260,7 +273,8 @@ pub(super) fn render_host(
     let declarations = Arc::new(RwLock::new(known.clone()));
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
-        super::host_options::read(&value).map_err(|e| super::option_error(py, e))?
+        super::host_options::read(&value)
+            .map_err(|e| engine_refusal(options).unwrap_or_else(|| super::option_error(py, e)))?
     } else {
         api::RenderOptions::default()
     };
