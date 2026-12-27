@@ -147,6 +147,29 @@ def test_nested_document_reaches_the_host_callbacks(depth):
     assert (result["html"], result["diagnostics"]) == (expected, [])
 
 
+def test_nested_tree_renders_on_a_thread_with_a_small_stack():
+    # In a child process: an exhausted stack ends the interpreter.
+    script = """
+import carve, threading
+tree = carve.parse("> " * 199 + "x")["tree"]
+note = {"type": "block_extension", "name": "ex.note", "version": "1", "children": [],
+        "fallback": tree["children"]}
+declared = {"type": "document", "astVersion": "3.0", "children": [note],
+            "extensions": [{"name": "ex.note", "version": "1", "required": False, "slots": []}]}
+content = lambda node: {"type": "content", "block": True, "nodes": node["fallback"]}
+def run():
+    plain = carve.render_with_host("", tree=tree)["html"]
+    called = carve.render_with_host("", tree=declared, renderers={"ex.note": content})["html"]
+    print(plain == called == carve.to_html("> " * 199 + "x"))
+threading.stack_size(1024 * 1024)
+thread = threading.Thread(target=run)
+thread.start()
+thread.join()
+"""
+    result = subprocess.run([sys.executable, "-c", script], stdout=subprocess.PIPE, timeout=60)
+    assert (result.returncode, result.stdout.decode().strip()) == (0, "True")
+
+
 def test_renderer_result_nested_without_bound_keeps_the_fallback():
     nested = {"type": "text", "value": "x"}
     for _ in range(600):

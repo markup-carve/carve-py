@@ -28,8 +28,25 @@ fn engine_error(why: impl ToString) -> api::Error {
     api::Error::option("host", why.to_string())
 }
 
+/// JSON nesting that reads and renders on the caller's stack, `serde_json`'s own limit.
+const SHALLOW_JSON_DEPTH: usize = 127;
 /// JSON nesting accepted from a renderer result. A tree of 200 nested blocks (C2-A-171) stays below it.
 const RESULT_JSON_DEPTH: usize = 1024;
+const DEEP_TREE_STACK: usize = 64 * 1024 * 1024;
+
+/// Rendering recurses once per tree level, and a Python thread may have a small stack.
+fn on_deep_stack<T: Send>(py: Python<'_>, run: impl FnOnce() -> T + Send) -> PyResult<T> {
+    py.detach(|| {
+        std::thread::scope(|scope| {
+            let thread = std::thread::Builder::new()
+                .stack_size(DEEP_TREE_STACK)
+                .spawn_scoped(scope, run)?;
+            Ok(thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        })
+    })
+}
 
 fn python_json<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import("json")?.call_method1("loads", (text,))
@@ -63,9 +80,14 @@ fn json_depth(text: &str) -> usize {
     deepest
 }
 
-fn renderer_result(value: &Bound<'_, PyAny>) -> Result<Output, api::Error> {
+fn renderer_result(value: &Bound<'_, PyAny>, deep: bool) -> Result<Output, api::Error> {
     let text = json_text(value).map_err(engine_error)?;
-    if json_depth(&text) > RESULT_JSON_DEPTH {
+    let limit = if deep {
+        RESULT_JSON_DEPTH
+    } else {
+        SHALLOW_JSON_DEPTH
+    };
+    if json_depth(&text) > limit {
         return Err(engine_error("the renderer result is nested too deeply"));
     }
     let mut reader = serde_json::Deserializer::from_str(&text);
@@ -80,6 +102,8 @@ fn renderer_result(value: &Bound<'_, PyAny>) -> Result<Output, api::Error> {
 
 struct PythonRenderer {
     callback: Py<PyAny>,
+    /// Whether the render runs on the stack of [`on_deep_stack`].
+    deep: bool,
     declarations: Declarations,
 }
 impl Renderer for PythonRenderer {
@@ -91,7 +115,7 @@ impl Renderer for PythonRenderer {
             if let Ok(html) = result.extract::<String>(py) {
                 return Ok(Output::raw(html));
             }
-            renderer_result(result.bind(py))
+            renderer_result(result.bind(py), self.deep)
         })
     }
 }
@@ -214,6 +238,9 @@ pub(super) fn render_host(
 ) -> PyResult<Py<PyAny>> {
     let mut host = api::Carve::new();
     let tree_text = tree.map(json_text).transpose()?;
+    let deep = tree_text
+        .as_deref()
+        .is_some_and(|text| json_depth(text) > SHALLOW_JSON_DEPTH);
     let known = tree
         .map(tree_declarations)
         .transpose()
@@ -341,6 +368,7 @@ pub(super) fn render_host(
                     Channel::Interactive,
                     PythonRenderer {
                         callback: callback.clone_ref(py),
+                        deep,
                         declarations: Arc::clone(&declarations),
                     },
                 ));
@@ -348,6 +376,7 @@ pub(super) fn render_host(
                     Channel::BuildTime,
                     PythonRenderer {
                         callback,
+                        deep,
                         declarations: Arc::clone(&declarations),
                     },
                 ));
@@ -377,6 +406,7 @@ pub(super) fn render_host(
                         selected,
                         PythonRenderer {
                             callback: callback.unbind(),
+                            deep,
                             declarations: Arc::clone(&declarations),
                         },
                     ));
@@ -411,11 +441,17 @@ pub(super) fn render_host(
         }
     }
     let rendered = if let Some(text) = tree_text {
-        let mut options = api::TreeReadOptions::default();
-        options.extensions = &known;
-        let tree = api::decode_tree(&text, &options)
-            .map_err(|e| super::CarveError::new_err(e.to_string()))?;
-        host.render_tree_with_diagnostics(&tree, &opts)
+        let render = || {
+            let mut options = api::TreeReadOptions::default();
+            options.extensions = &known;
+            let tree = api::decode_tree(&text, &options)?;
+            host.render_tree_with_diagnostics(&tree, &opts)
+        };
+        if deep {
+            on_deep_stack(py, render)?
+        } else {
+            render()
+        }
     } else {
         host.render_with_diagnostics(source, &opts)
     }

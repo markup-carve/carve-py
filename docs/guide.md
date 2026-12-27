@@ -172,6 +172,9 @@ HTML strings and `raw` nodes are trusted: the engine writes them unchanged, also
 with `rawHtml` set to `False`. Escape text from the document yourself or return
 a `text` node.
 
+Callbacks run on the calling thread, except for a `tree=` whose JSON nests deeper
+than 127 levels: that render gets a thread of its own with a larger stack.
+
 A renderer exception or any other result emits `extension-renderer-failed`
 and renders the node's fallback. A failed transform emits
 `extension-transform-failed` and keeps the prior document view.
