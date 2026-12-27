@@ -58,6 +58,18 @@ def test_settings_combine_with_a_configured_entry():
 
 
 def test_the_tab_member_has_no_renderer_of_its_own():
-    with pytest.raises(carve.CarveError, match="no standalone renderer"):
-        carve.render_with_host("x", {"extensions": ["carve.tabs", "carve.tab"],
-                                     "renderers": {"carve.tab": "standard"}})
+    options = {"extensions": ["carve.tabs", "carve.tab"], "renderers": {"carve.tab": "standard"}}
+    with pytest.raises(carve.CarveError) as expected:
+        carve.render("x", options)
+    with pytest.raises(carve.CarveError) as raised:
+        carve.render_with_host("x", options)
+    assert (str(raised.value), vars(raised.value)) == (str(expected.value), vars(expected.value))
+
+
+def test_an_extension_refused_with_renderer_settings_keeps_the_error_record():
+    options = {"extensions": ["carve.smartQuotes", "carve.smartQuotes"], "renderers": GERMAN}
+    with pytest.raises(carve.CarveError) as expected:
+        carve.render("x", options)
+    with pytest.raises(carve.CarveError) as raised:
+        carve.render_with_host("x", options)
+    assert vars(raised.value) == vars(expected.value)

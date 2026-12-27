@@ -364,8 +364,9 @@ pub(super) fn render_host(
                 if name == "carve.tab" && configured.is_none() {
                     // A member of carve.tabs, as in the engine's own option reader.
                     if selection.is_some() {
-                        return Err(super::option_error(
+                        return Err(super::invalid_option(
                             py,
+                            "renderers",
                             "option renderers: carve.tab has no standalone renderer",
                         ));
                     }
@@ -400,7 +401,7 @@ pub(super) fn render_host(
                 };
                 if let Some(config) = configured.as_ref() {
                     super::standard_options::register(&mut host, &name, config, selected, aria)
-                        .map_err(|e| super::option_error(py, e))?;
+                        .map_err(|e| super::invalid_option(py, "extensions", e))?;
                 } else {
                     let standard = name
                         .parse::<api::StandardExtension>()
