@@ -57,6 +57,18 @@ the parsed tree keep the authored levels. It replaces the
 carve.render("= Chapter", {"headingShift": 1})["html"]  # the heading renders as <h2>
 ```
 
+## Threads
+
+The engine recurses once per nesting level of the document, up to its limit of
+200 nested blocks. Python cannot catch a stack that runs out: the process ends.
+Give a thread that calls Carve a stack of at least 2 MB. This matters where you
+set a smaller `threading.stack_size`, or where the platform's default is smaller:
+
+```python
+threading.stack_size(2 * 1024 * 1024)  # before the thread starts
+threading.Thread(target=lambda: carve.to_html(source)).start()
+```
+
 ## Errors
 
 A refused call raises `carve.CarveError`, a `ValueError`. It carries the engine's
