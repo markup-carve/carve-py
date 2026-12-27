@@ -201,3 +201,42 @@ def test_inline_renderer_receives_the_extension_node():
     result = carve.render_with_host("", tree=tree, renderers={
         "ex.note": lambda node: "<i>" + node["type"] + " " + node["fallback"][0]["value"] + "</i>"})
     assert result["html"] == "<p><i>inline_extension fallback</i></p>"
+
+
+def required_tree():
+    tree = note_tree()
+    tree["extensions"][0].update(required=True, slots=["title"])
+    tree["children"][0]["slots"] = {"title": [{"type": "text", "value": "T"}]}
+    return tree
+
+
+@pytest.mark.parametrize("renderers", [
+    None,
+    {"ex.other": lambda _: "x"},
+    {"ex.note": {"version": "2", "interactive": lambda _: "x"}},
+])
+def test_unregistered_required_extension_is_refused(renderers):
+    with pytest.raises(carve.CarveError) as raised:
+        carve.render_with_host("", tree=required_tree(), renderers=renderers)
+    assert (raised.value.name, raised.value.path) == ("CarveTreeError", "/extensions/0")
+    with pytest.raises(carve.CarveError) as written:
+        carve.write(required_tree())
+    assert str(raised.value) == str(written.value)
+
+
+def test_registered_required_extension_renders():
+    result = carve.render_with_host("", tree=required_tree(), renderers={
+        "ex.note": lambda node: node["slots"]["title"][0]["value"]})
+    assert (result["html"], result["diagnostics"]) == ("T", [])
+    result = carve.render_with_host("", {"mode": "static"}, tree=required_tree(),
+                                    renderers={"ex.note": {"version": "1"}})
+    assert result["html"] == "<p>fallback</p>"
+
+
+def test_transform_returning_an_unregistered_required_extension_fails():
+    result = carve.render_with_host("Hi", transforms=[lambda _: required_tree()])
+    assert result["html"] == "<p>Hi</p>"
+    assert [entry["code"] for entry in result["diagnostics"]] == ["extension-transform-failed"]
+    result = carve.render_with_host("Hi", transforms=[lambda _: required_tree()],
+                                    renderers={"ex.note": lambda _: "<b>note</b>"})
+    assert (result["html"], result["diagnostics"]) == ("<b>note</b>", [])
