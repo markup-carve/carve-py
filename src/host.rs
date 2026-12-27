@@ -28,41 +28,103 @@ fn engine_error(why: impl ToString) -> api::Error {
     api::Error::option("host", why.to_string())
 }
 
-fn python_value(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
-    let json = py.import("json")?;
-    Ok(json.call_method1("loads", (value.to_string(),))?.unbind())
+/// JSON nesting that reads and renders on the caller's stack, `serde_json`'s own limit.
+const SHALLOW_JSON_DEPTH: usize = 127;
+/// JSON nesting accepted from a renderer result. A tree of 200 nested blocks (C2-A-171) stays below it.
+const RESULT_JSON_DEPTH: usize = 1024;
+const DEEP_TREE_STACK: usize = 64 * 1024 * 1024;
+
+/// Rendering recurses once per tree level, and a Python thread may have a small stack.
+fn on_deep_stack<T: Send>(py: Python<'_>, run: impl FnOnce() -> T + Send) -> PyResult<T> {
+    py.detach(|| {
+        std::thread::scope(|scope| {
+            let thread = std::thread::Builder::new()
+                .stack_size(DEEP_TREE_STACK)
+                .spawn_scoped(scope, run)?;
+            Ok(thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        })
+    })
+}
+
+fn python_json<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> {
+    py.import("json")?.call_method1("loads", (text,))
+}
+
+fn json_text(value: &Bound<'_, PyAny>) -> PyResult<String> {
+    let json = value.py().import("json")?;
+    json.call_method1("dumps", (value,))?.extract()
 }
 
 fn json_value(value: &Bound<'_, PyAny>) -> PyResult<Value> {
-    let json = value.py().import("json")?;
-    let text: String = json.call_method1("dumps", (value,))?.extract()?;
-    serde_json::from_str(&text).map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+    serde_json::from_str(&json_text(value)?)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+}
+
+fn json_depth(text: &str) -> usize {
+    let (mut depth, mut deepest, mut in_string, mut escaped) = (0usize, 0, false, false);
+    for byte in text.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            b'[' | b'{' if !in_string => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            b']' | b'}' if !in_string => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    deepest
+}
+
+fn renderer_result(value: &Bound<'_, PyAny>, deep: bool) -> Result<Output, api::Error> {
+    let text = json_text(value).map_err(engine_error)?;
+    let limit = if deep {
+        RESULT_JSON_DEPTH
+    } else {
+        SHALLOW_JSON_DEPTH
+    };
+    if json_depth(&text) > limit {
+        return Err(engine_error("the renderer result is nested too deeply"));
+    }
+    let mut reader = serde_json::Deserializer::from_str(&text);
+    reader.disable_recursion_limit();
+    let value = reader
+        .into_iter::<Value>()
+        .next()
+        .ok_or_else(|| engine_error("the renderer returned nothing"))?
+        .map_err(engine_error)?;
+    Output::from_value(&value)
 }
 
 struct PythonRenderer {
     callback: Py<PyAny>,
+    /// Whether the render runs on the stack of [`on_deep_stack`].
+    deep: bool,
     declarations: Declarations,
 }
 impl Renderer for PythonRenderer {
     fn render(&self, node: &api::ast::Node, _cx: &RenderContext<'_>) -> Result<Output, api::Error> {
         Python::attach(|py| {
             let declarations = self.declarations.read().map_err(engine_error)?;
-            let value = callback_node_value(node, &declarations)?;
-            let arg = python_value(py, &value).map_err(engine_error)?;
+            let arg = callback_node(py, node, &declarations)?;
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             if let Ok(html) = result.extract::<String>(py) {
                 return Ok(Output::raw(html));
             }
-            let value = json_value(result.bind(py)).map_err(engine_error)?;
-            Output::from_value(&value)
+            renderer_result(result.bind(py), self.deep)
         })
     }
 }
 
-fn callback_node_value(
+fn callback_node<'py>(
+    py: Python<'py>,
     node: &api::ast::Node,
     known: &[ExtensionDeclaration],
-) -> Result<Value, api::Error> {
+) -> Result<Bound<'py, PyAny>, api::Error> {
     let (name, version, slots, inline) = match node {
         api::ast::Node::BlockExtension(extension) => (
             &extension.name,
@@ -109,22 +171,9 @@ fn callback_node_value(
     let mut options = api::TreeReadOptions::default();
     options.extensions = &declarations;
     let tree = Tree::try_from_document(&document, &options)?;
-    let value: Value = serde_json::from_str(&api::encode_tree(&tree)).map_err(engine_error)?;
-    let first = value
-        .get("children")
-        .and_then(Value::as_array)
-        .and_then(|nodes| nodes.first())
-        .ok_or_else(|| api::Error::option("renderer", "missing extension node"))?;
-    if inline {
-        first
-            .get("children")
-            .and_then(Value::as_array)
-            .and_then(|nodes| nodes.first())
-            .cloned()
-            .ok_or_else(|| api::Error::option("renderer", "missing inline extension"))
-    } else {
-        Ok(first.clone())
-    }
+    let first = |parent: Bound<'py, PyAny>| parent.get_item("children")?.get_item(0);
+    let node = python_json(py, &api::encode_tree(&tree)).and_then(first);
+    if inline { node.and_then(first) } else { node }.map_err(engine_error)
 }
 
 struct PythonTransform {
@@ -134,25 +183,29 @@ struct PythonTransform {
 impl DocumentTransform for PythonTransform {
     fn transform(&self, view: Tree) -> Result<Tree, api::Error> {
         Python::attach(|py| {
-            let value: Value =
-                serde_json::from_str(&api::encode_tree(&view)).map_err(engine_error)?;
-            let arg = python_value(py, &value).map_err(engine_error)?;
+            let arg = python_json(py, &api::encode_tree(&view)).map_err(engine_error)?;
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
-            let next = json_value(result.bind(py)).map_err(engine_error)?;
-            let declarations = tree_declarations(&next)?;
+            let next = json_text(result.bind(py)).map_err(engine_error)?;
+            let declarations = tree_declarations(result.bind(py))?;
             let mut options = api::TreeReadOptions::default();
             options.extensions = &declarations;
-            let tree = api::decode_tree(&next.to_string(), &options)?;
+            let tree = api::decode_tree(&next, &options)?;
             *self.declarations.write().map_err(engine_error)? = declarations;
             Ok(tree)
         })
     }
 }
 
-fn tree_declarations(value: &Value) -> Result<Vec<ExtensionDeclaration>, api::Error> {
-    value.get("extensions").map_or_else(
+fn tree_declarations(tree: &Bound<'_, PyAny>) -> Result<Vec<ExtensionDeclaration>, api::Error> {
+    let rows = tree
+        .cast::<PyDict>()
+        .ok()
+        .and_then(|tree| tree.get_item("extensions").ok().flatten());
+    rows.map_or_else(
         || Ok(Vec::new()),
-        |rows| serde_json::from_value(rows.clone()).map_err(engine_error),
+        |rows| {
+            serde_json::from_value(json_value(&rows).map_err(engine_error)?).map_err(engine_error)
+        },
     )
 }
 
@@ -184,14 +237,16 @@ pub(super) fn render_host(
     transforms: Option<&Bound<'_, PyList>>,
 ) -> PyResult<Py<PyAny>> {
     let mut host = api::Carve::new();
-    let tree_value = tree.map(json_value).transpose()?;
-    let known = tree_value
-        .as_ref()
+    let tree_text = tree.map(json_text).transpose()?;
+    let deep = tree_text
+        .as_deref()
+        .is_some_and(|text| json_depth(text) > SHALLOW_JSON_DEPTH);
+    let known = tree
         .map(tree_declarations)
         .transpose()
         .map_err(|e| super::CarveError::new_err(e.to_string()))?
         .unwrap_or_default();
-    let declarations = Arc::new(RwLock::new(known));
+    let declarations = Arc::new(RwLock::new(known.clone()));
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
         super::host_options::read(&value).map_err(|e| super::option_error(py, e))?
@@ -294,17 +349,10 @@ pub(super) fn render_host(
     if let Some(renderers) = renderers {
         for (name, config) in renderers.iter() {
             let name: String = name.extract()?;
-            let inferred = tree_value
-                .as_ref()
-                .and_then(|value| value.get("extensions"))
-                .and_then(Value::as_array)
-                .and_then(|rows| {
-                    rows.iter()
-                        .find(|row| row.get("name").and_then(Value::as_str) == Some(name.as_str()))
-                })
-                .and_then(|row| row.get("version"))
-                .and_then(Value::as_str)
-                .unwrap_or("1");
+            let inferred = known
+                .iter()
+                .find(|row| row.name == name)
+                .map_or("1", |row| row.version.as_str());
             let version = if let Ok(map) = config.cast::<PyDict>() {
                 map.get_item("version")?
                     .map(|value| value.extract::<String>())
@@ -320,6 +368,7 @@ pub(super) fn render_host(
                     Channel::Interactive,
                     PythonRenderer {
                         callback: callback.clone_ref(py),
+                        deep,
                         declarations: Arc::clone(&declarations),
                     },
                 ));
@@ -327,6 +376,7 @@ pub(super) fn render_host(
                     Channel::BuildTime,
                     PythonRenderer {
                         callback,
+                        deep,
                         declarations: Arc::clone(&declarations),
                     },
                 ));
@@ -356,6 +406,7 @@ pub(super) fn render_host(
                         selected,
                         PythonRenderer {
                             callback: callback.unbind(),
+                            deep,
                             declarations: Arc::clone(&declarations),
                         },
                     ));
@@ -389,16 +440,18 @@ pub(super) fn render_host(
             )?;
         }
     }
-    let rendered = if tree.is_some() {
-        let value = tree_value.as_ref().expect("tree value parsed");
-        let known = declarations
-            .read()
-            .map_err(|e| super::CarveError::new_err(e.to_string()))?;
-        let mut options = api::TreeReadOptions::default();
-        options.extensions = &known;
-        let tree = api::decode_tree(&value.to_string(), &options)
-            .map_err(|e| super::CarveError::new_err(e.to_string()))?;
-        host.render_tree_with_diagnostics(&tree, &opts)
+    let rendered = if let Some(text) = tree_text {
+        let render = || {
+            let mut options = api::TreeReadOptions::default();
+            options.extensions = &known;
+            let tree = api::decode_tree(&text, &options)?;
+            host.render_tree_with_diagnostics(&tree, &opts)
+        };
+        if deep {
+            on_deep_stack(py, render)?
+        } else {
+            render()
+        }
     } else {
         host.render_with_diagnostics(source, &opts)
     }
@@ -407,10 +460,9 @@ pub(super) fn render_host(
     response.set_item("html", rendered.html)?;
     response.set_item(
         "diagnostics",
-        python_value(
+        python_json(
             py,
-            &serde_json::to_value(rendered.diagnostics)
-                .map_err(engine_error)
+            &serde_json::to_string(&rendered.diagnostics)
                 .map_err(|e| super::CarveError::new_err(e.to_string()))?,
         )?,
     )?;

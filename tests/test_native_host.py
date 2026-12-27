@@ -1,8 +1,11 @@
 """Native 0.2 renderers and transforms through Python callables."""
 import gc
+import subprocess
+import sys
 import weakref
 
 import carve
+import pytest
 
 
 def note_tree():
@@ -115,3 +118,86 @@ def test_standard_selection_in_options_and_aria_configuration():
     assert carve.to_html(source, options, transforms=[lambda tree: tree]) == expected
     assert carve.to_html(source, extensions=["carve.tabs"],
                          renderers={"carve.tabs": {"standard": {"mode": "aria"}}}) == expected
+
+
+def test_transform_on_a_supplied_tree_returns():
+    # In a child process: a lock held across the transform would hang this one.
+    script = ("import carve; tree = carve.parse('Hi')['tree']; "
+              "print(carve.render_with_host('', tree=tree, transforms=[lambda t: t])['html'])")
+    result = subprocess.run([sys.executable, "-c", script], stdout=subprocess.PIPE, timeout=60)
+    assert result.returncode == 0
+    assert result.stdout.decode().strip() == "<p>Hi</p>"
+
+
+@pytest.mark.parametrize("depth", [62, 70, 199])
+def test_nested_document_reaches_the_host_callbacks(depth):
+    source = "> " * depth + "x"
+    expected = carve.to_html(source)
+    tree = carve.parse(source)["tree"]
+    seen = []
+    result = carve.render_with_host(source, transforms=[lambda view: seen.append(1) or view])
+    assert (result["html"], result["diagnostics"], seen) == (expected, [], [1])
+    result = carve.render_with_host("", tree=tree)
+    assert (result["html"], result["diagnostics"]) == (expected, [])
+
+    note = note_tree()
+    note["children"][0]["fallback"] = tree["children"]
+    result = carve.render_with_host("", tree=note, renderers={
+        "ex.note": lambda node: {"type": "content", "block": True, "nodes": node["fallback"]}})
+    assert (result["html"], result["diagnostics"]) == (expected, [])
+
+
+def test_nested_tree_renders_on_a_thread_with_a_small_stack():
+    # In a child process: an exhausted stack ends the interpreter.
+    script = """
+import carve, threading
+tree = carve.parse("> " * 199 + "x")["tree"]
+note = {"type": "block_extension", "name": "ex.note", "version": "1", "children": [],
+        "fallback": tree["children"]}
+declared = {"type": "document", "astVersion": "3.0", "children": [note],
+            "extensions": [{"name": "ex.note", "version": "1", "required": False, "slots": []}]}
+content = lambda node: {"type": "content", "block": True, "nodes": node["fallback"]}
+def run():
+    plain = carve.render_with_host("", tree=tree)["html"]
+    called = carve.render_with_host("", tree=declared, renderers={"ex.note": content})["html"]
+    print(plain == called == carve.to_html("> " * 199 + "x"))
+threading.stack_size(1024 * 1024)
+thread = threading.Thread(target=run)
+thread.start()
+thread.join()
+"""
+    result = subprocess.run([sys.executable, "-c", script], stdout=subprocess.PIPE, timeout=60)
+    assert (result.returncode, result.stdout.decode().strip()) == (0, "True")
+
+
+def test_renderer_result_nested_without_bound_keeps_the_fallback():
+    nested = {"type": "text", "value": "x"}
+    for _ in range(600):
+        nested = {"type": "fragment", "children": [nested]}
+    result = carve.render_with_host("", tree=note_tree(), renderers={"ex.note": lambda _: nested})
+    assert result["html"] == "<p>fallback</p>"
+    assert [entry["code"] for entry in result["diagnostics"]] == ["extension-renderer-failed"]
+
+
+@pytest.mark.parametrize("output,html", [
+    ("<b>x</b>", "<b>x</b>"),
+    ({"type": "raw", "html": "<b>x</b>"}, "<b>x</b>"),
+    ({"type": "text", "value": "a < b"}, "a &lt; b"),
+    ({"type": "element", "name": "aside", "attributes": [["class", "note"]],
+      "children": [{"type": "text", "value": "x"}]}, '<aside class="note">x</aside>'),
+    ({"type": "fragment", "children": [{"type": "text", "value": "x"}]}, "x"),
+])
+def test_renderer_results_the_guide_lists(output, html):
+    result = carve.render_with_host("", {"rawHtml": False}, tree=note_tree(),
+                                    renderers={"ex.note": lambda _: output})
+    assert (result["html"], result["diagnostics"]) == (html, [])
+
+
+def test_inline_renderer_receives_the_extension_node():
+    tree = note_tree()
+    inline = {"type": "inline_extension", "name": "ex.note", "version": "1", "children": [],
+              "fallback": [{"type": "text", "value": "fallback"}]}
+    tree["children"] = [{"type": "paragraph", "children": [inline]}]
+    result = carve.render_with_host("", tree=tree, renderers={
+        "ex.note": lambda node: "<i>" + node["type"] + " " + node["fallback"][0]["value"] + "</i>"})
+    assert result["html"] == "<p><i>inline_extension fallback</i></p>"
