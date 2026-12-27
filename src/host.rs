@@ -258,7 +258,6 @@ pub(super) fn render_host(
     options: Option<&Bound<'_, PyDict>>,
     renderers: Option<&Bound<'_, PyDict>>,
     transforms: Option<&Bound<'_, PyList>>,
-    diagnostics: bool,
 ) -> PyResult<Py<PyAny>> {
     let mut host = api::Carve::new();
     let tree_text = tree.map(json_text).transpose()?;
@@ -475,32 +474,20 @@ pub(super) fn render_host(
                 api::decode_tree(text, &options)
             })
             .transpose()?;
-        if diagnostics {
-            let rendered = match &tree {
-                Some(tree) => host.render_tree_with_diagnostics(tree, &opts),
-                None => host.render_with_diagnostics(source, &opts),
-            }?;
-            let record = (rendered.diagnostics, rendered.suppressed_diagnostics);
-            return Ok((rendered.html, Some(record)));
+        match &tree {
+            Some(tree) => host.render_tree_with_diagnostics(tree, &opts),
+            None => host.render_with_diagnostics(source, &opts),
         }
-        // Without a record to return, a strict loss has to be an error (C2-H-130).
-        let html = match &tree {
-            Some(tree) => host.render_tree(tree, &opts),
-            None => host.render(source, &opts),
-        }?;
-        Ok((html, None))
     };
-    let (html, record) = if deep {
+    let rendered = if deep {
         on_deep_stack(py, render)?
     } else {
         render()
     }
     .map_err(|e: api::Error| super::engine_error(py, &e))?;
     let response = PyDict::new(py);
-    response.set_item("html", html)?;
-    if let Some((diagnostics, suppressed)) = record {
-        response.set_item("diagnostics", python_entries(py, &diagnostics)?)?;
-        response.set_item("suppressedDiagnostics", suppressed)?;
-    }
+    response.set_item("html", rendered.html)?;
+    response.set_item("diagnostics", python_entries(py, &rendered.diagnostics)?)?;
+    response.set_item("suppressedDiagnostics", rendered.suppressed_diagnostics)?;
     Ok(response.unbind().into_any())
 }

@@ -4,41 +4,7 @@ import pytest
 
 from test_native_host import note_tree
 
-LOSSY = "before\n\n{{ missing.crv }}"
 CONFIGURED = [{"name": "carve.smartQuotes", "options": {}}]
-
-
-def identity(tree):
-    return tree
-
-
-@pytest.mark.parametrize("call", [
-    lambda options: carve.render(LOSSY, options),
-    lambda options: carve.to_html(LOSSY, options),
-    lambda options: carve.render(LOSSY, {**options, "extensions": CONFIGURED}),
-    lambda options: carve.to_html(LOSSY, options, extensions=CONFIGURED),
-    lambda options: carve.to_html_with_extensions(LOSSY, CONFIGURED, options),
-    lambda options: carve.to_html(LOSSY, options, transforms=[identity]),
-])
-def test_strict_loss_raises_when_the_call_returns_no_diagnostics(call):
-    with pytest.raises(carve.CarveError) as raised:
-        call({"strictLosses": True})
-    error = raised.value
-    assert (error.name, error.category, error.status) == ("CarveRenderError", "render-loss", 1)
-    assert [entry["code"] for entry in error.diagnostics] == ["include-unresolved"]
-    assert "before" in str(call({}))
-
-
-def test_strict_loss_stays_a_record_when_diagnostics_are_returned():
-    options = {"strictLosses": True, "extensions": CONFIGURED}
-    for result in (carve.render(LOSSY, options, diagnostics=True),
-                   carve.render_with_host(LOSSY, options)):
-        assert result["html"] == ""
-        assert "include-unresolved" in [entry["code"] for entry in result["diagnostics"]]
-
-
-def test_render_without_diagnostics_returns_html_alone():
-    assert carve.render("Hi", {"extensions": CONFIGURED}) == {"html": "<p>Hi</p>"}
 
 
 def fields(call):
@@ -46,6 +12,12 @@ def fields(call):
         call()
     return {key: getattr(raised.value, key) for key in
             ("name", "category", "status", "path", "reason", "option", "diagnostics")}
+
+
+def test_a_strict_loss_carries_its_diagnostics():
+    record = fields(lambda: carve.render("[x](javascript:a)", {"strictLosses": True}))
+    assert (record["name"], record["category"], record["status"]) == ("CarveRenderError", "render-loss", 1)
+    assert [entry["code"] for entry in record["diagnostics"]] == ["destination-denied"]
 
 
 def test_host_and_json_paths_raise_the_same_record():

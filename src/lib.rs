@@ -186,8 +186,18 @@ fn render(
             .as_ref()
             .is_some_and(host::has_configured_extensions)
         {
-            let options = options.as_ref();
-            return host::render_host(py, &source.0, None, options, None, None, diagnostics);
+            let rendered = host::render_host(py, &source.0, None, options.as_ref(), None, None)?;
+            if diagnostics {
+                return Ok(rendered);
+            }
+            let result = PyDict::new(py);
+            let html = rendered
+                .bind(py)
+                .cast::<PyDict>()?
+                .get_item("html")?
+                .ok_or_else(|| CarveError::new_err("render result has no html"))?;
+            result.set_item("html", html)?;
+            return Ok(result.unbind().into_any());
         }
         execute(
             py,
@@ -360,7 +370,6 @@ fn render_with_host(
             options.as_ref(),
             renderers.as_ref(),
             transforms.as_ref(),
-            true,
         )
     })
 }
@@ -412,7 +421,6 @@ fn to_html(
                 Some(&merged),
                 renderers.as_ref(),
                 transforms.as_ref(),
-                false,
             )?;
             return rendered
                 .bind(py)
