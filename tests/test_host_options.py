@@ -73,3 +73,24 @@ def test_an_extension_refused_with_renderer_settings_keeps_the_error_record():
     with pytest.raises(carve.CarveError) as raised:
         carve.render_with_host("x", options)
     assert vars(raised.value) == vars(expected.value)
+
+
+@pytest.mark.parametrize("transforms", [None, [identity]])
+def test_the_renderers_argument_adds_to_the_option(transforms):
+    options = {"extensions": ["carve.codeGroup", "carve.wiki"], "renderers": ARIA}
+    html = carve.to_html(CODE_GROUP, options, renderers={"carve.wiki": "standard"}, transforms=transforms)
+    assert html == carve.render(CODE_GROUP, options)["html"]
+    assert 'role="tablist"' in html
+    html = carve.to_html(CODE_GROUP, options, renderers={"carve.codeGroup": "standard"}, transforms=transforms)
+    assert 'role="tablist"' not in html
+
+
+def test_the_renderers_argument_does_not_hide_a_wrong_option():
+    for renderers in (42, {"carve.wiki": "typo"}):
+        options = {"extensions": ["carve.wiki", "carve.tabs"], "renderers": renderers}
+        messages = []
+        for transforms in (None, [identity]):
+            with pytest.raises(carve.CarveError) as raised:
+                carve.to_html("Hi", options, renderers={"carve.tabs": "standard"}, transforms=transforms)
+            messages.append(str(raised.value))
+        assert messages[0] == messages[1]

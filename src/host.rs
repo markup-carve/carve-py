@@ -253,6 +253,40 @@ fn register(
         .map_err(|e| super::engine_error(py, &e))
 }
 
+/// Adds the standard selections of the `renderers` argument to the ones in `options`. The
+/// argument wins for a name in both.
+pub(super) fn add_renderers(
+    options: &Bound<'_, PyDict>,
+    selected: &Bound<'_, PyDict>,
+) -> PyResult<()> {
+    let own = options.get_item("renderers")?;
+    // Anything but a dictionary stays, for the engine to refuse.
+    if selected.is_empty()
+        || own
+            .as_ref()
+            .is_some_and(|own| !own.is_instance_of::<PyDict>())
+    {
+        return Ok(());
+    }
+    let merged = PyDict::new(options.py());
+    // The argument may replace the extensions an option selection was made for.
+    let enabled = options.get_item("extensions")?;
+    for (name, selection) in own
+        .iter()
+        .flat_map(|own| own.cast::<PyDict>())
+        .flat_map(|own| own.iter())
+    {
+        if enabled
+            .as_ref()
+            .is_some_and(|names| names.contains(&name).unwrap_or(false))
+        {
+            merged.set_item(name, selection)?;
+        }
+    }
+    merged.update(selected.as_mapping())?;
+    options.set_item("renderers", merged)
+}
+
 /// Lets the engine check the options and the standard renderer selections, so the host path
 /// refuses what the JSON path refuses. Extension options stay with [`super::standard_options`].
 fn check_options(
@@ -291,31 +325,7 @@ fn check_options(
             selected.set_item(name, selection)?;
         }
     }
-    let own = checked.get_item("renderers")?;
-    // Anything but a dictionary stays, for the engine to refuse.
-    if !selected.is_empty()
-        && own
-            .as_ref()
-            .is_none_or(|own| own.is_instance_of::<PyDict>())
-    {
-        let merged = PyDict::new(py);
-        // The argument may replace the extensions an option selection was made for.
-        let enabled = checked.get_item("extensions")?;
-        for (name, selection) in own
-            .iter()
-            .flat_map(|own| own.cast::<PyDict>())
-            .flat_map(|own| own.iter())
-        {
-            if enabled
-                .as_ref()
-                .is_some_and(|names| names.contains(&name).unwrap_or(false))
-            {
-                merged.set_item(name, selection)?;
-            }
-        }
-        merged.update(selected.as_mapping())?;
-        checked.set_item("renderers", merged)?;
-    }
+    add_renderers(&checked, &selected)?;
     if checked.is_empty() {
         return Ok(());
     }
