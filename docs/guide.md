@@ -189,9 +189,11 @@ print(result["html"])
 ```
 
 A declaration with `"required": True` needs a registration of that name and
-version in `renderers`. Without one, a supplied tree raises `CarveTreeError` and a
-transform that returns such a tree fails. Register an extension that only a
-transform handles with its version alone: `{"ex.note": {"version": "1"}}`.
+version in `renderers`, unless it is one of the engine's standard extensions.
+Without one, a supplied tree raises `carve.CarveError` with `name` set to
+`CarveTreeError`, and a transform that returns such a tree fails. Register an
+extension that only a transform handles with its version alone:
+`{"ex.note": {"version": "1"}}`.
 
 A renderer returns a string of HTML or one output node as a dictionary:
 
