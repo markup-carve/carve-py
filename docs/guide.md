@@ -149,9 +149,9 @@ carve.to_html(":wiki[Guide]", extensions=[
 `renderers` also accepts Python callables through the native host. A callable
 handles both channels; a dictionary with `interactive` and `static` callables
 selects each channel. The renderer receives a JSON-shaped declared extension
-node and returns trusted HTML. Ordered transforms receive a JSON-shaped resolved
-document and return the edited document. Pass `tree=` to
-`carve.render_with_host` for an already declared extension tree.
+node and returns HTML text or an output node (see below). Ordered transforms
+receive a JSON-shaped resolved document and return the edited document. Pass
+`tree=` to `carve.render_with_host` for an already declared extension tree.
 
 ```python
 import carve
@@ -160,7 +160,19 @@ result = carve.render_with_host("# Guide", transforms=[lambda tree: tree])
 print(result["html"])
 ```
 
-A renderer exception or non-string result emits `extension-renderer-failed`
+A renderer returns a string of HTML or one output node as a dictionary:
+
+- `{"type": "element", "name": "aside", "attributes": [["class", "note"]], "children": [...]}`
+- `{"type": "text", "value": "a < b"}`, which the engine escapes
+- `{"type": "fragment", "children": [...]}`
+- `{"type": "content", "block": True, "nodes": node["fallback"]}`, tree nodes the engine renders
+- `{"type": "raw", "html": "<b>x</b>"}`
+
+HTML strings and `raw` nodes are trusted: the engine writes them unchanged, also
+with `rawHtml` set to `False`. Escape text from the document yourself or return
+a `text` node.
+
+A renderer exception or any other result emits `extension-renderer-failed`
 and renders the node's fallback. A failed transform emits
 `extension-transform-failed` and keeps the prior document view.
 This host path reads the 0.2 render options, including `mode`, `profile`, `symbols`, `urlPolicy`, and `includes`. A renderer dictionary can set `version` when a source transform introduces a declaration; a supplied tree provides its declared version automatically.
