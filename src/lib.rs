@@ -449,7 +449,7 @@ fn to_html(
                     ));
                 }
             }
-            merged.set_item("renderers", renderers)?;
+            host::add_renderers(&merged, &renderers)?;
         }
         let result = execute(py, &request(py, "render", Some(&source.0), Some(merged))?)?;
         result

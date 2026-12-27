@@ -174,6 +174,12 @@ carve.to_html('"Hallo"', extensions=["carve.smartQuotes"],
               renderers={"carve.smartQuotes": {"standard": {"locale": "de"}}})
 ```
 
+`to_html` and `render_with_host` add the `renderers` argument to the `renderers`
+option by extension name, and the argument wins for a name in both. This holds
+with and without `transforms`. In `to_html`, a non-empty `extensions` argument
+replaces the `extensions` option, and a selection in the options for an extension
+that is no longer enabled is dropped when the argument selects a standard renderer.
+
 `renderers` also accepts Python callables through the native host. A callable
 handles both channels; a dictionary with `interactive` and `static` callables
 selects each channel. The renderer receives a JSON-shaped declared extension
