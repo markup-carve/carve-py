@@ -57,6 +57,24 @@ the parsed tree keep the authored levels. It replaces the
 carve.render("= Chapter", {"headingShift": 1})["html"]  # the heading renders as <h2>
 ```
 
+## Errors
+
+A refused call raises `carve.CarveError`, a `ValueError`. It carries the engine's
+error record: `name`, `category` and `status`, and where the error has them
+`path`, `reason`, `option` and `diagnostics` (otherwise `None`).
+
+```python
+try:
+    carve.render("[x](javascript:a)", {"strictLosses": True})
+except carve.CarveError as error:
+    print(error.name, error.category)  # CarveRenderError render-loss
+    print(error.diagnostics[0]["code"])  # destination-denied
+```
+
+With `strictLosses`, `render`, `to_html` and `to_html_with_extensions` raise on a
+loss. `render(..., diagnostics=True)` and `render_with_host` return an empty
+`html` and the losses in `diagnostics`.
+
 ## Includes
 
 The engine reads includes only when the caller gives a root. File identity is

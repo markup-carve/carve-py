@@ -4,6 +4,7 @@ mod host;
 mod host_options;
 mod standard_options;
 
+use ::carve::api;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyDict, PyList, PyString};
@@ -52,21 +53,39 @@ fn guard<T>(f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
     }
 }
 
+/// The optional fields of the engine's error record; `None` on an error without them.
+const ERROR_DETAILS: [&str; 4] = ["path", "reason", "option", "diagnostics"];
+
 fn option_error(py: Python<'_>, message: impl Into<String>) -> PyErr {
     let error = CarveError::new_err(message.into());
-    error
-        .value(py)
-        .setattr("name", "CarveOptionError")
-        .expect("CarveError metadata");
-    error
-        .value(py)
-        .setattr("category", "usage")
-        .expect("CarveError metadata");
-    error
-        .value(py)
-        .setattr("status", 2)
-        .expect("CarveError metadata");
-    error
+    let value = error.value(py);
+    let set = || {
+        value.setattr("name", "CarveOptionError")?;
+        value.setattr("category", "usage")?;
+        value.setattr("status", 2)
+    };
+    set().err().unwrap_or(error)
+}
+
+/// An engine error with the fields `execute` copies from the JSON error record.
+fn engine_error(py: Python<'_>, source: &api::Error) -> PyErr {
+    let error = CarveError::new_err(source.to_string());
+    let value = error.value(py);
+    let set = || -> PyResult<()> {
+        value.setattr("name", source.spec_name())?;
+        value.setattr("category", source.category().as_str())?;
+        value.setattr("status", source.category().status())?;
+        value.setattr("path", source.path())?;
+        value.setattr("reason", source.reason())?;
+        match source {
+            api::Error::Option { option, .. } => value.setattr("option", option),
+            api::Error::Render { diagnostics, .. } => {
+                value.setattr("diagnostics", host::python_entries(py, diagnostics)?)
+            }
+            _ => Ok(()),
+        }
+    };
+    set().err().unwrap_or(error)
 }
 
 /// Replace lone surrogates as the 0.1 binding did before entering Rust.
@@ -120,19 +139,11 @@ fn execute(py: Python<'_>, req: &Bound<'_, PyDict>) -> PyResult<Py<PyAny>> {
             .get_item("message")?
             .ok_or_else(|| CarveError::new_err("engine error has no message"))?
             .extract()?;
-        let message = if message.contains("not available") || message.contains("unsupported") {
-            match req
-                .get_item("target")?
-                .and_then(|value| value.extract::<String>().ok())
-            {
-                Some(target) => format!("{target} writer not available yet: {message}"),
-                None => format!("{message}; engine feature not available yet"),
-            }
-        } else {
-            message
-        };
         let exception = CarveError::new_err(message);
-        for key in ["name", "category", "status"] {
+        for key in ["name", "category", "status"]
+            .into_iter()
+            .chain(ERROR_DETAILS)
+        {
             if let Some(value) = error.get_item(key)? {
                 exception.value(py).setattr(key, value)?;
             }
@@ -175,18 +186,8 @@ fn render(
             .as_ref()
             .is_some_and(host::has_configured_extensions)
         {
-            let rendered = host::render_host(py, &source.0, None, options.as_ref(), None, None)?;
-            if diagnostics {
-                return Ok(rendered);
-            }
-            let result = PyDict::new(py);
-            let html = rendered
-                .bind(py)
-                .cast::<PyDict>()?
-                .get_item("html")?
-                .ok_or_else(|| CarveError::new_err("render result has no html"))?;
-            result.set_item("html", html)?;
-            return Ok(result.unbind().into_any());
+            let options = options.as_ref();
+            return host::render_host(py, &source.0, None, options, None, None, diagnostics);
         }
         execute(
             py,
@@ -359,6 +360,7 @@ fn render_with_host(
             options.as_ref(),
             renderers.as_ref(),
             transforms.as_ref(),
+            true,
         )
     })
 }
@@ -410,6 +412,7 @@ fn to_html(
                 Some(&merged),
                 renderers.as_ref(),
                 transforms.as_ref(),
+                false,
             )?;
             return rendered
                 .bind(py)
@@ -579,7 +582,11 @@ fn _panic_probe() -> PyResult<String> {
 fn carve(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     install_panic_hook();
-    m.add("CarveError", m.py().get_type::<CarveError>())?;
+    let carve_error = m.py().get_type::<CarveError>();
+    for key in ERROR_DETAILS {
+        carve_error.setattr(key, m.py().None())?;
+    }
+    m.add("CarveError", carve_error)?;
     m.add(
         "IncludeRegionError",
         m.py().get_type::<IncludeRegionError>(),
