@@ -52,6 +52,15 @@ fn python_json<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> 
     py.import("json")?.call_method1("loads", (text,))
 }
 
+pub(super) fn python_entries<'py>(
+    py: Python<'py>,
+    entries: &[api::Entry],
+) -> PyResult<Bound<'py, PyAny>> {
+    let text = serde_json::to_string(entries)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+    python_json(py, &text)
+}
+
 fn json_text(value: &Bound<'_, PyAny>) -> PyResult<String> {
     let json = value.py().import("json")?;
     json.call_method1("dumps", (value,))?.extract()
@@ -210,6 +219,7 @@ fn tree_declarations(tree: &Bound<'_, PyAny>) -> Result<Vec<ExtensionDeclaration
 }
 
 fn register(
+    py: Python<'_>,
     host: &mut api::Carve,
     name: String,
     version: String,
@@ -225,7 +235,20 @@ fn register(
         extension = extension.with_transform(transform);
     }
     host.register_extension(extension)
-        .map_err(|e| super::CarveError::new_err(e.to_string()))
+        .map_err(|e| super::engine_error(py, &e))
+}
+
+/// The engine's own error for render options the host reader refused, with its full record.
+fn engine_refusal(options: &Bound<'_, PyDict>) -> Option<PyErr> {
+    let py = options.py();
+    let options = options.copy().ok()?;
+    for host_owned in ["extensions", "renderers"] {
+        if options.contains(host_owned).ok()? {
+            options.del_item(host_owned).ok()?;
+        }
+    }
+    let request = super::request(py, "render", Some(""), Some(options)).ok()?;
+    super::execute(py, &request).err()
 }
 
 pub(super) fn render_host(
@@ -244,12 +267,13 @@ pub(super) fn render_host(
     let known = tree
         .map(tree_declarations)
         .transpose()
-        .map_err(|e| super::CarveError::new_err(e.to_string()))?
+        .map_err(|e| super::engine_error(py, &e))?
         .unwrap_or_default();
     let declarations = Arc::new(RwLock::new(known.clone()));
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
-        super::host_options::read(&value).map_err(|e| super::option_error(py, e))?
+        super::host_options::read(&value)
+            .map_err(|e| engine_refusal(options).unwrap_or_else(|| super::option_error(py, e)))?
     } else {
         api::RenderOptions::default()
     };
@@ -341,7 +365,7 @@ pub(super) fn render_host(
                             api::extensions::TabsMode::Css
                         });
                     host.enable_standard(standard, settings)
-                        .map_err(|e| super::CarveError::new_err(e.to_string()))?;
+                        .map_err(|e| super::engine_error(py, &e))?;
                 }
             }
         }
@@ -420,7 +444,7 @@ pub(super) fn render_host(
             } else {
                 return Err(super::option_error(py, "renderer must be callable"));
             }
-            register(&mut host, name, version, channels, None)?;
+            register(py, &mut host, name, version, channels, None)?;
         }
     }
     if let Some(transforms) = transforms {
@@ -429,6 +453,7 @@ pub(super) fn render_host(
                 return Err(super::option_error(py, "transform must be callable"));
             }
             register(
+                py,
                 &mut host,
                 format!("host.transform.{index}"),
                 "1".into(),
@@ -440,32 +465,29 @@ pub(super) fn render_host(
             )?;
         }
     }
-    let rendered = if let Some(text) = tree_text {
-        let render = || {
-            let mut options = api::TreeReadOptions::default();
-            options.extensions = &known;
-            let tree = api::decode_tree(&text, &options)?;
-            host.render_tree_with_diagnostics(&tree, &opts)
-        };
-        if deep {
-            on_deep_stack(py, render)?
-        } else {
-            render()
+    let render = || {
+        let tree = tree_text
+            .as_deref()
+            .map(|text| {
+                let mut options = api::TreeReadOptions::default();
+                options.extensions = &known;
+                api::decode_tree(text, &options)
+            })
+            .transpose()?;
+        match &tree {
+            Some(tree) => host.render_tree_with_diagnostics(tree, &opts),
+            None => host.render_with_diagnostics(source, &opts),
         }
+    };
+    let rendered = if deep {
+        on_deep_stack(py, render)?
     } else {
-        host.render_with_diagnostics(source, &opts)
+        render()
     }
-    .map_err(|e| super::CarveError::new_err(e.to_string()))?;
+    .map_err(|e: api::Error| super::engine_error(py, &e))?;
     let response = PyDict::new(py);
     response.set_item("html", rendered.html)?;
-    response.set_item(
-        "diagnostics",
-        python_json(
-            py,
-            &serde_json::to_string(&rendered.diagnostics)
-                .map_err(|e| super::CarveError::new_err(e.to_string()))?,
-        )?,
-    )?;
+    response.set_item("diagnostics", python_entries(py, &rendered.diagnostics)?)?;
     response.set_item("suppressedDiagnostics", rendered.suppressed_diagnostics)?;
     Ok(response.unbind().into_any())
 }

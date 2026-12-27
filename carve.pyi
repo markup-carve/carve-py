@@ -5,10 +5,6 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TypedDic
 __version__: str
 
 class EnginePanicError(Exception): ...
-class CarveError(ValueError):
-    name: str
-    category: str
-    status: int
 
 class IncludeRegionError(ValueError):
     """The region is not opened in the file, or a marker is malformed or unmatched."""
@@ -49,6 +45,17 @@ class FormatResult(TypedDict):
 class WriteResult(TypedDict):
     output: str
     diagnostics: List[Diagnostic]
+
+class CarveError(ValueError):
+    """An error of the engine, with the fields of its error record."""
+
+    name: str
+    category: str
+    status: int
+    path: Optional[str]
+    reason: Optional[str]
+    option: Optional[str]
+    diagnostics: Optional[List[Diagnostic]]
 
 Options = Dict[str, Any]
 ExtensionEntry = Union[str, Dict[str, Any]]
