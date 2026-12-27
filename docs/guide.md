@@ -71,6 +71,10 @@ except carve.CarveError as error:
     print(error.diagnostics[0]["code"])  # destination-denied
 ```
 
+With `strictLosses`, `render`, `to_html` and `to_html_with_extensions` raise on a
+loss. `render(..., diagnostics=True)` and `render_with_host` return an empty
+`html` and the losses in `diagnostics`.
+
 ## Includes
 
 The engine reads includes only when the caller gives a root. File identity is
