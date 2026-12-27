@@ -299,11 +299,25 @@ fn check_options(
             .is_none_or(|own| own.is_instance_of::<PyDict>())
     {
         let merged = PyDict::new(py);
-        if let Some(own) = &own {
-            merged.update(own.cast::<PyDict>()?.as_mapping())?;
+        // The argument may replace the extensions an option selection was made for.
+        let enabled = checked.get_item("extensions")?;
+        for (name, selection) in own
+            .iter()
+            .flat_map(|own| own.cast::<PyDict>())
+            .flat_map(|own| own.iter())
+        {
+            if enabled
+                .as_ref()
+                .is_some_and(|names| names.contains(&name).unwrap_or(false))
+            {
+                merged.set_item(name, selection)?;
+            }
         }
         merged.update(selected.as_mapping())?;
         checked.set_item("renderers", merged)?;
+    }
+    if checked.is_empty() {
+        return Ok(());
     }
     super::execute(py, &super::request(py, "render", Some(""), Some(checked))?)?;
     Ok(())

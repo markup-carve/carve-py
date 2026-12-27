@@ -44,3 +44,11 @@ def test_valid_selections_still_render():
     html = carve.to_html(":wiki[Page]", options, renderers={
         "carve.wiki": "standard", "ex.note": lambda _: "x"}, transforms=[identity])
     assert 'class="docs"' in html
+
+
+def test_arguments_can_replace_the_extensions_and_renderers_of_the_options():
+    for enabled in ([], ["carve.wiki"]):
+        options = {"extensions": enabled, "renderers": {"carve.wiki": "standard"}}
+        for transforms in (None, [identity]):
+            assert carve.to_html("Hi", options, extensions=["carve.tabs"], transforms=transforms,
+                                 renderers={"carve.tabs": "standard"}) == "<p>Hi</p>"
