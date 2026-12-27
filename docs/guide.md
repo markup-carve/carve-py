@@ -160,6 +160,16 @@ carve.to_html(":wiki[Guide]", extensions=[
 ], renderers={"carve.wiki": "standard"})
 ```
 
+The standard renderers of three extensions take settings: `mode` (`css` or
+`aria`) for `carve.tabs` and `carve.codeGroup`, and `locale`, `openDoubleQuote`,
+`closeDoubleQuote`, `openSingleQuote` and `closeSingleQuote` for
+`carve.smartQuotes`. An option in the extension entry wins over the setting.
+
+```python
+carve.to_html('"Hallo"', extensions=["carve.smartQuotes"],
+              renderers={"carve.smartQuotes": {"standard": {"locale": "de"}}})
+```
+
 `renderers` also accepts Python callables through the native host. A callable
 handles both channels; a dictionary with `interactive` and `static` callables
 selects each channel. The renderer receives a JSON-shaped declared extension

@@ -67,6 +67,18 @@ fn option_error(py: Python<'_>, message: impl Into<String>) -> PyErr {
     set().err().unwrap_or(error)
 }
 
+/// [`option_error`] for an invalid value of the top-level option `option`.
+fn invalid_option(py: Python<'_>, option: &str, message: impl Into<String>) -> PyErr {
+    let error = option_error(py, message);
+    let value = error.value(py);
+    let set = || {
+        value.setattr("option", option)?;
+        value.setattr("path", format!("/{option}"))?;
+        value.setattr("reason", "invalid-value")
+    };
+    set().err().unwrap_or(error)
+}
+
 /// An engine error with the fields `execute` copies from the JSON error record.
 fn engine_error(py: Python<'_>, source: &api::Error) -> PyErr {
     let error = CarveError::new_err(source.to_string());

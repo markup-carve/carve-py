@@ -62,6 +62,8 @@ pub(crate) fn read(value: &Value) -> Result<api::RenderOptions, String> {
             "sourceLines" => out.source_lines = flag(key, item)?,
             "smartTypography" => out.smart_typography = flag(key, item)?,
             "roundtrip" => out.roundtrip = flag(key, item)?,
+            "xrefDisplay" => out.xref_display = flag(key, item)?,
+            "idPrefix" => out.id_prefix = text(key, item)?.to_string(),
             "strictLosses" => out.strict_losses = flag(key, item)?,
             "symbols" => out.symbols = string_map(key, item)?,
             "labels" => {
@@ -93,7 +95,9 @@ pub(crate) fn read(value: &Value) -> Result<api::RenderOptions, String> {
             }
             "urlPolicy" => {
                 let policy = item.as_object().ok_or("urlPolicy must be an object")?;
-                out.url_policy = if policy.len() == 1 {
+                out.url_policy = if policy.is_empty() {
+                    UrlPolicy::default()
+                } else if policy.len() == 1 {
                     if let Some(deny) = policy.get("deny") {
                         UrlPolicy::Deny(strings(key, deny)?)
                     } else if let Some(allow) = policy.get("allow") {
@@ -178,13 +182,16 @@ pub(crate) fn read(value: &Value) -> Result<api::RenderOptions, String> {
                     .map(|v| text("codeBlockRenderer.result", v).map(str::to_string))
                     .transpose()?;
                 out.code_block_renderer = Some(CodeBlockRenderer::new(move |request| {
-                    let own = request.node.syntax.as_deref().unwrap_or("");
-                    if syntax.as_deref().is_some_and(|s| s != own) {
+                    let own = request.node.syntax.as_deref();
+                    if syntax.is_some() && syntax.as_deref() != own {
                         return None;
                     }
+                    // One pass per literal part, so inserted code is never read as a template.
                     result.as_ref().map(|html| {
-                        html.replace("{default}", request.default_html)
-                            .replace("{syntax}", own)
+                        html.split("{default}")
+                            .map(|part| part.replace("{syntax}", own.unwrap_or("")))
+                            .collect::<Vec<_>>()
+                            .join(request.default_html)
                     })
                 }));
             }
