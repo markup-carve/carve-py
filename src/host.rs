@@ -5,7 +5,7 @@ use ::carve::api::{
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyDict, PyList, PyString};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::sync::{Arc, RwLock};
 
 type Declarations = Arc<RwLock<Vec<ExtensionDeclaration>>>;
@@ -251,6 +251,42 @@ fn engine_refusal(options: &Bound<'_, PyDict>) -> Option<PyErr> {
     super::execute(py, &request).err()
 }
 
+/// The settings of a `standard` renderer selection as options of its extension.
+/// An option the extension entry sets itself wins, and an unreadable setting changes nothing.
+fn add_renderer_settings(
+    name: &str,
+    settings: &Bound<'_, PyDict>,
+    configured: &mut Option<Map<String, Value>>,
+) -> PyResult<()> {
+    let accepted: &[(&str, &str)] = match name {
+        "carve.codeGroup" => &[("mode", "mode")],
+        "carve.smartQuotes" => &[
+            ("locale", "locale"),
+            ("openDoubleQuote", "open_double_quote"),
+            ("closeDoubleQuote", "close_double_quote"),
+            ("openSingleQuote", "open_single_quote"),
+            ("closeSingleQuote", "close_single_quote"),
+        ],
+        _ => return Ok(()),
+    };
+    for (camel, snake) in accepted {
+        let Some(value) = settings.get_item(camel)? else {
+            continue;
+        };
+        let Ok(value) = value.extract::<String>() else {
+            continue;
+        };
+        if name == "carve.codeGroup" && value != "aria" && value != "css" {
+            continue;
+        }
+        let options = configured.get_or_insert_default();
+        if !options.contains_key(*camel) && !options.contains_key(*snake) {
+            options.insert((*camel).to_string(), value.into());
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn render_host(
     py: Python<'_>,
     source: &str,
@@ -283,7 +319,7 @@ pub(super) fn render_host(
                 .cast::<PyList>()
                 .map_err(|_| super::option_error(py, "extensions must be a list"))?;
             for entry in entries.iter() {
-                let (name, configured) = if let Ok(name) = entry.extract::<String>() {
+                let (name, mut configured) = if let Ok(name) = entry.extract::<String>() {
                     (name, None)
                 } else {
                     let row = entry.cast::<PyDict>().map_err(|_| {
@@ -325,6 +361,16 @@ pub(super) fn render_host(
                         .and_then(|map| map.get_item(&name).ok().flatten())
                 });
                 let selection = keyword.or(option);
+                if name == "carve.tab" && configured.is_none() {
+                    // A member of carve.tabs, as in the engine's own option reader.
+                    if selection.is_some() {
+                        return Err(super::option_error(
+                            py,
+                            "option renderers: carve.tab has no standalone renderer",
+                        ));
+                    }
+                    continue;
+                }
                 let mut aria = false;
                 let selected = if let Some(selection) = selection {
                     if selection.extract::<String>().ok().as_deref() == Some("standard") {
@@ -339,6 +385,8 @@ pub(super) fn render_host(
                                     .and_then(|mode| mode.extract::<String>().ok())
                                     .as_deref()
                                     == Some("aria");
+                            } else if let Ok(settings) = standard.cast::<PyDict>() {
+                                add_renderer_settings(&name, settings, &mut configured)?;
                             }
                             true
                         } else {
