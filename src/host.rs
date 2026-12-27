@@ -185,8 +185,22 @@ fn callback_node<'py>(
     if inline { node.and_then(first) } else { node }.map_err(engine_error)
 }
 
+/// The declarations whose name and version have a registration, with the slots of the document.
+fn registered(
+    declared: &[ExtensionDeclaration],
+    host: &[(String, String)],
+) -> Vec<ExtensionDeclaration> {
+    let known = |row: &&ExtensionDeclaration| {
+        host.iter()
+            .any(|(name, version)| *name == row.name && *version == row.version)
+    };
+    declared.iter().filter(known).cloned().collect()
+}
+
 struct PythonTransform {
     callback: Py<PyAny>,
+    /// Name and version of the extensions registered through `renderers`.
+    host: Vec<(String, String)>,
     declarations: Declarations,
 }
 impl DocumentTransform for PythonTransform {
@@ -196,8 +210,9 @@ impl DocumentTransform for PythonTransform {
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             let next = json_text(result.bind(py)).map_err(engine_error)?;
             let declarations = tree_declarations(result.bind(py))?;
+            let known = registered(&declarations, &self.host);
             let mut options = api::TreeReadOptions::default();
-            options.extensions = &declarations;
+            options.extensions = &known;
             let tree = api::decode_tree(&next, &options)?;
             *self.declarations.write().map_err(engine_error)? = declarations;
             Ok(tree)
@@ -420,6 +435,7 @@ pub(super) fn render_host(
             }
         }
     }
+    let mut implemented = Vec::new();
     if let Some(renderers) = renderers {
         for (name, config) in renderers.iter() {
             let name: String = name.extract()?;
@@ -494,6 +510,7 @@ pub(super) fn render_host(
             } else {
                 return Err(super::option_error(py, "renderer must be callable"));
             }
+            implemented.push((name.clone(), version.clone()));
             register(py, &mut host, name, version, channels, None)?;
         }
     }
@@ -510,11 +527,13 @@ pub(super) fn render_host(
                 Vec::new(),
                 Some(PythonTransform {
                     callback: callback.unbind(),
+                    host: implemented.clone(),
                     declarations: Arc::clone(&declarations),
                 }),
             )?;
         }
     }
+    let known = registered(&known, &implemented);
     let render = || {
         let tree = tree_text
             .as_deref()
