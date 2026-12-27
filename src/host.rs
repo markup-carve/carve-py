@@ -253,17 +253,60 @@ fn register(
         .map_err(|e| super::engine_error(py, &e))
 }
 
-/// The engine's own error for render options the host reader refused, with its full record.
-fn engine_refusal(options: &Bound<'_, PyDict>) -> Option<PyErr> {
-    let py = options.py();
-    let options = options.copy().ok()?;
-    for host_owned in ["extensions", "renderers"] {
-        if options.contains(host_owned).ok()? {
-            options.del_item(host_owned).ok()?;
+/// Lets the engine check the options and the standard renderer selections, so the host path
+/// refuses what the JSON path refuses. Extension options stay with [`super::standard_options`].
+fn check_options(
+    options: Option<&Bound<'_, PyDict>>,
+    renderers: Option<&Bound<'_, PyDict>>,
+    py: Python<'_>,
+) -> PyResult<()> {
+    let checked = match options {
+        Some(options) => options.copy()?,
+        None => PyDict::new(py),
+    };
+    if let Some(entries) = checked.get_item("extensions")? {
+        if let Ok(entries) = entries.cast::<PyList>() {
+            let names = PyList::empty(py);
+            for entry in entries.iter() {
+                match entry.cast::<PyDict>() {
+                    // A malformed entry gets its own error where it is registered.
+                    Ok(row) => {
+                        if let Some(name) = row.get_item("name")? {
+                            names.append(name)?;
+                        }
+                    }
+                    Err(_) => names.append(entry)?,
+                }
+            }
+            checked.set_item("extensions", names)?;
         }
     }
-    let request = super::request(py, "render", Some(""), Some(options)).ok()?;
-    super::execute(py, &request).err()
+    let selected = PyDict::new(py);
+    for (name, selection) in renderers.iter().flat_map(|items| items.iter()) {
+        let standard = match selection.cast::<PyDict>() {
+            Ok(map) => map.contains("standard")?,
+            Err(_) => selection.is_instance_of::<PyString>(),
+        };
+        if standard {
+            selected.set_item(name, selection)?;
+        }
+    }
+    let own = checked.get_item("renderers")?;
+    // Anything but a dictionary stays, for the engine to refuse.
+    if !selected.is_empty()
+        && own
+            .as_ref()
+            .is_none_or(|own| own.is_instance_of::<PyDict>())
+    {
+        let merged = PyDict::new(py);
+        if let Some(own) = &own {
+            merged.update(own.cast::<PyDict>()?.as_mapping())?;
+        }
+        merged.update(selected.as_mapping())?;
+        checked.set_item("renderers", merged)?;
+    }
+    super::execute(py, &super::request(py, "render", Some(""), Some(checked))?)?;
+    Ok(())
 }
 
 /// The settings of a `standard` renderer selection as options of its extension.
@@ -322,10 +365,10 @@ pub(super) fn render_host(
         .map_err(|e| super::engine_error(py, &e))?
         .unwrap_or_default();
     let declarations = Arc::new(RwLock::new(known.clone()));
+    check_options(options, renderers, py)?;
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
-        super::host_options::read(&value)
-            .map_err(|e| engine_refusal(options).unwrap_or_else(|| super::option_error(py, e)))?
+        super::host_options::read(&value).map_err(|e| super::option_error(py, e))?
     } else {
         api::RenderOptions::default()
     };
