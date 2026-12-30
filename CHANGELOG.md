@@ -10,7 +10,7 @@ therefore get an entry of their own.
 
 ## [0.2.4] - 2026-12-30
 
-Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead.
+Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead. Built on carve 0.2.4 (#185).
 
 ### Breaking
 
@@ -18,6 +18,9 @@ Native renderers, transforms and configured extensions now follow the same rules
 - Invalid options on the same calls, and on every `render_with_host` call, raise `CarveError` instead of being ignored, for example an unknown social placeholder or a renderer for an extension that is not enabled. Correct or remove the option (#179).
 - `render_with_host` refuses a tree with a `"required": True` extension that no renderer registers. It used to render the fallback. Register the extension in `renderers`, with its version alone if only a transform handles it (#178).
 - `to_html` adds the `renderers` argument to the `renderers` option on every path. Without a transform or callback, the argument used to replace the option. Remove selections from the option that should no longer apply (#181).
+- One render expands at most 1,000 includes, and `include-budget` reports the rest. Split a document that needs more (#185).
+- The lint `rules` option refuses ids that are not lint codes, such as `include-budget`. Remove them (#185).
+- `write` refuses an option that its target does not read, such as `alignTables` for HTML. Remove the option that the error names (#185).
 
 ### Fixes
 
@@ -27,9 +30,11 @@ Native renderers, transforms and configured extensions now follow the same rules
 - The new include limit `count` also works on calls with a callback, a transform or a configured extension (#184).
 - A `codeBlockRenderer` template no longer replaces `{syntax}` inside the inserted code (#176).
 - `write` passes on the engine's message for an unknown option. It used to say that the writer was not available (#175).
+- The type stub declares `suppressedDiagnostics` on the results of `lint` and `write` (#185).
 
 ### Improvements
 
+- `carve.tableChart` draws a bar, line or pie chart from a pipe table and keeps the table. Its options `table` and `summary` can fold the table into a `<details>` (#185).
 - `CarveError` always has `name`, `category` and `status`, and adds `path`, `reason`, `option` and `diagnostics` where the engine gives them (#175).
 - The guide lists the output nodes a renderer can return, the stack size a thread needs and the include limits (#174, #181).
 

@@ -18,6 +18,7 @@ OPTIONS = {
     "carve.index": {"backrefLabel": "Return"},
     "carve.smartQuotes": {"locale": "de"},
     "carve.tabNormalize": {"width": 4},
+    "carve.tableChart": {"table": "details", "summary": "Numbers"},
     "carve.fencedRender.abc": {"label": "Music"},
     "carve.fencedRender.chart": {"label": "Chart"},
     "carve.fencedRender.d2": {"label": "Diagram"},
@@ -86,6 +87,38 @@ def test_navigation_options_reach_each_extension(name, options, source, visible)
     assert after != before
 
 
+CHART = "{chart=bar}\n|= Quarter |= Sales |\n| Q1 | 120 |\n| Q2 | 135 |\n"
+
+
+def test_table_chart_draws_the_table_and_keeps_it():
+    selected = {"renderers": {"carve.tableChart": "standard"}}
+    html = carve.to_html(CHART, extensions=["carve.tableChart"], **selected)
+    assert html.startswith('<figure class="chart-figure">')
+    assert '"labels":["Q1","Q2"],"datasets":[{"label":"Sales","data":[120,135]}]' in html
+    assert "<table" in html and "<details>" not in html
+    for options in ({}, {"table": "visible"}, {"summary": "Numbers"}):
+        entry = {"name": "carve.tableChart", "options": options}
+        assert carve.to_html(CHART, extensions=[entry], **selected) == html
+    assert "<figure" not in carve.to_html(CHART)
+
+
+def test_table_chart_can_fold_the_table():
+    for options, summary in (
+        ({"table": "details"}, "Data table"),
+        ({"table": "details", "summary": "Q & A"}, "Q &amp; A"),
+    ):
+        entry = {"name": "carve.tableChart", "options": options}
+        html = carve.to_html(CHART, extensions=[entry], renderers={"carve.tableChart": "standard"})
+        assert f"<summary>{summary}</summary>" in html
+        assert html.index("<details>") < html.index("<table")
+
+
+def test_a_table_chart_callback_is_refused_as_for_other_standard_extensions():
+    for name in ("carve.wiki", "carve.tableChart"):
+        with pytest.raises(carve.CarveError, match="standard extension callbacks are not selected"):
+            carve.to_html(CHART, extensions=[name], renderers={name: lambda node: "x"})
+
+
 def test_link_policy_allows_explicit_unrestricted_lists_and_rejects_duplicate_spellings():
     entry = {"name": "carve.linkPolicy", "options": {"allowedSchemes": None, "allowedDomains": None}}
     assert '<a href="https://ext.org">x</a>' in carve.to_html("[x](https://ext.org)\n", extensions=[entry])
@@ -102,6 +135,7 @@ def test_link_policy_allows_explicit_unrestricted_lists_and_rejects_duplicate_sp
     ("carve.index", {"backrefLabel": "Return"}),
     ("carve.tabNormalize", {"width": 4}),
     ("carve.fencedRender.mermaid", {"label": "Flowchart"}),
+    ("carve.tableChart", {"table": "details"}),
     *[(name, options) for name, options in OPTIONS.items() if name.startswith(("carve.heading", "carve.toc", "carve.external", "carve.autolink", "carve.linkPolicy"))],
 ])
 def test_unknown_option_is_a_typed_option_error_for_each_configurable_family(name, options):
@@ -115,6 +149,9 @@ def test_wrong_option_type_and_unknown_extension_are_option_errors():
     for entry, phrase in (
         ({"name": "carve.wiki", "options": {"newWindow": "yes"}}, "newWindow must be a boolean"),
         ({"name": "carve.smartQuotes", "options": {"locale": 1}}, "locale must be a string"),
+        ({"name": "carve.tableChart", "options": {"table": "hidden"}}, "table has unknown value hidden"),
+        ({"name": "carve.tableChart", "options": {"table": True}}, "table must be a string"),
+        ({"name": "carve.tableChart", "options": {"summary": 1}}, "summary must be a string"),
         ({"name": "carve.missing", "options": {}}, "carve.missing"),
     ):
         with pytest.raises(carve.CarveError, match=phrase) as raised:

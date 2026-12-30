@@ -37,14 +37,18 @@ class ParseResult(TypedDict, total=False):
 
 class LintResult(TypedDict):
     diagnostics: List[Diagnostic]
+    suppressedDiagnostics: int
 
 class FormatResult(TypedDict):
     source: str
     diagnostics: List[Diagnostic]
 
-class WriteResult(TypedDict):
+class _Written(TypedDict):
     output: str
     diagnostics: List[Diagnostic]
+
+class WriteResult(_Written, total=False):
+    suppressedDiagnostics: int
 
 class CarveError(ValueError):
     """An error of the engine, with the fields of its error record."""

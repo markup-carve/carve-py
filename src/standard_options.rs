@@ -484,6 +484,19 @@ pub(super) fn register(
                 .map_err(|e| e.to_string())?,
             )
         }
+        "carve.tableChart" => {
+            keys(options, &["table", "summary"])?;
+            let mut opts = ext::TableChartOptions::default();
+            if let Some(v) = choice(options, "table", "table", &["visible", "details"])? {
+                opts.table = if v == "details" {
+                    ext::ChartTable::Details
+                } else {
+                    ext::ChartTable::Visible
+                };
+            }
+            opts.summary = string(options, "summary", "summary")?;
+            Some(ext::table_chart(opts))
+        }
         "carve.fencedRender.abc"
         | "carve.fencedRender.chart"
         | "carve.fencedRender.d2"
