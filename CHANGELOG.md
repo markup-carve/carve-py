@@ -8,6 +8,30 @@ therefore get an entry of their own.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-30
+
+Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead.
+
+### Breaking
+
+- `render` and `to_html` with a callback, a transform or a configured extension raise `carve.CarveError` when `strictLosses` refuses the document. They used to return an empty string. Catch the error, or call `render(..., diagnostics=True)` to get the losses as a list (#177).
+- Invalid options on the same calls, and on every `render_with_host` call, raise `CarveError` instead of being ignored, for example an unknown social placeholder or a renderer for an extension that is not enabled. Correct or remove the option (#179).
+- `render_with_host` refuses a tree with a `"required": True` extension that no renderer registers. It used to render the fallback. Register the extension in `renderers`, with its version alone if only a transform handles it (#178).
+- `to_html` adds the `renderers` argument to the `renderers` option on every path. Without a transform or callback, the argument used to replace the option. Remove selections from the option that should no longer apply (#181).
+
+### Fixes
+
+- `render_with_host` with both a tree and a transform returns. It used to hang (#174).
+- Host callbacks accept documents with up to 200 nested blocks. From about 62 levels on, a supplied tree raised an error and a transform was dropped (#174).
+- Calls with a callback, a transform or a configured extension accept `idPrefix`, `xrefDisplay`, an empty `urlPolicy`, and `carve.tab` next to `carve.tabs`. They also apply the settings of the standard `carve.smartQuotes` and `carve.codeGroup` renderers (#176).
+- A `codeBlockRenderer` template no longer replaces `{syntax}` inside the inserted code (#176).
+- `write` passes on the engine's message for an unknown option. It used to say that the writer was not available (#175).
+
+### Improvements
+
+- `CarveError` always has `name`, `category` and `status`, and adds `path`, `reason`, `option` and `diagnostics` where the engine gives them (#175).
+- The guide lists the output nodes a renderer can return, the stack size a thread needs and the include limits (#174, #181).
+
 ## [0.2.3] - 2026-12-19
 
 Built on carve 0.2.3 (#168).

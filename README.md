@@ -19,13 +19,13 @@ python -m pip install "carve-lang>=0.2,<0.3"
 ```python
 import carve
 
-result = carve.render("# Hello *world*")
+result = carve.render("= Hello *world*")
 print(result["html"])
 
-tree = carve.parse("# Hello")["tree"]
+tree = carve.parse("= Hello")["tree"]
 print(carve.write(tree)["output"])
 
-diagnostics = carve.lint("# Hello")["diagnostics"]
+diagnostics = carve.lint("= Hello")["diagnostics"]
 ```
 
 Raw HTML in the source is escaped by default.

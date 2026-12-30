@@ -2,8 +2,8 @@
 
 This package uses the published Carve 0.2 engine (`carve-lang` 0.2.3,
 imported as `carve`) at the version in `Cargo.lock`. Its Python functions
-return dictionaries with the same camelCase keys as the public Rust JSON boundary. The [type stub](../carve.pyi) documents
-the records.
+return dictionaries with the same camelCase keys as the public Rust JSON
+boundary. The [type stub](../carve.pyi) documents the records.
 
 ## Build from source
 
@@ -23,8 +23,8 @@ import carve
 
 html = carve.render("Hello *world*")["html"]
 html_with_notes = carve.render("Hello", diagnostics=True)
-tree = carve.parse("# Title", positions=True)["tree"]
-parsed = carve.parse("# Title", diagnostics=True)
+tree = carve.parse("= Title", positions=True)["tree"]
+parsed = carve.parse("= Title", diagnostics=True)
 ```
 
 `carve.to_html(source, options=None)` remains as a string result convenience
@@ -98,12 +98,15 @@ result = carve.render("{{ intro.crv }}", {
 })
 ```
 
+`depth` limits how deep includes nest, `bytes` the size of all included text, and
+`"allowAbsolute": False` refuses absolute paths.
+
 ## Diagnostics and trees
 
 ```python
-warnings = carve.lint("# Title")["diagnostics"]
-rendered = carve.render("# Title", diagnostics=True)
-tree = carve.parse("# Title")["tree"]
+warnings = carve.lint("= Title")["diagnostics"]
+rendered = carve.render("= Title", diagnostics=True)
+tree = carve.parse("= Title")["tree"]
 written = carve.write(tree, "html")
 ```
 
@@ -152,9 +155,8 @@ raises `carve.IncludeRegionError` with `rule == "include-region-invalid"`.
 ## Standard extensions
 
 The engine's standard extensions are provisional. `carve.extensions()` lists
-them (`carve.cite`, `carve.imgFence.image`, `carve.imgFence.img`, `carve.tabs`,
-`carve.wiki`). Select them with `extensions`, and their standard renderers
-with `renderers`:
+them, for example `carve.cite`, `carve.tabs` and `carve.wiki`. Select them with
+`extensions`, and their standard renderers with `renderers`:
 
 ```python
 carve.to_html(source, extensions=["carve.tabs"], renderers={"carve.tabs": "standard"})
@@ -202,7 +204,7 @@ receive a JSON-shaped resolved document and return the edited document. Pass
 ```python
 import carve
 
-result = carve.render_with_host("# Guide", transforms=[lambda tree: tree])
+result = carve.render_with_host("= Guide", transforms=[lambda tree: tree])
 print(result["html"])
 ```
 
@@ -220,6 +222,10 @@ A renderer returns a string of HTML or one output node as a dictionary:
 - `{"type": "fragment", "children": [...]}`
 - `{"type": "content", "block": True, "nodes": node["fallback"]}`, tree nodes the engine renders
 - `{"type": "raw", "html": "<b>x</b>"}`
+
+A result whose JSON nests deeper than 127 levels, which is about 60 nested nodes,
+counts as a failed renderer. The limit is higher for a `tree=` that nests deeper
+than that itself.
 
 HTML strings and `raw` nodes are trusted: the engine writes them unchanged, also
 with `rawHtml` set to `False`. Escape text from the document yourself or return
@@ -252,7 +258,8 @@ Other 0.1 calls map to 0.2 ones:
   `to_html(source, extensions=[...])` or use `to_html_with_extensions`.
 - `render_ast_json(tree_json)`: `write(tree, "html")` renders a 0.2 tree.
 - `render_with_includes(...)`: `render(source, {"includes": {...}})` with the
-  include root shown under Includes. The 0.1 include limits and caption hints
-  have no 0.2 option.
+  include root shown under Includes. `max_depth` and `max_bytes` became `depth`
+  and `bytes` there. The other 0.1 include limits and caption hints have no 0.2
+  option.
 - `from_html(source, mode)`: `from_html(source)` and `import_document` take no
   mode and return the 0.2 import record.
