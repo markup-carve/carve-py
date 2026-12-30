@@ -350,6 +350,7 @@ const STANDARD_EXTENSIONS: &[&str] = &[
     "carve.spoiler",
     "carve.spoilerBlock",
     "carve.tabNormalize",
+    "carve.tableChart",
     "carve.tabs",
     "carve.wiki",
 ];

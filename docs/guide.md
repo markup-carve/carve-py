@@ -1,6 +1,6 @@
 # Carve 0.2 Python guide
 
-This package uses the published Carve 0.2 engine (`carve-lang` 0.2.3,
+This package uses the published Carve 0.2 engine (`carve-lang` 0.2.4,
 imported as `carve`) at the version in `Cargo.lock`. Its Python functions
 return dictionaries with the same camelCase keys as the public Rust JSON
 boundary. The [type stub](../carve.pyi) documents the records.
@@ -117,6 +117,11 @@ Lint diagnostics carry `code`, `severity`, `channel`, `message`, and optional
 `range.endOffset` count UTF-8 bytes, as in the 0.2 tooling contract. Convert
 them before using them as Python string indices.
 
+A call can leave diagnostics out of the list, for example losses past the
+`maxLosses` option. `suppressedDiagnostics` counts them. `lint` always returns it,
+`render` and `parse` return it with `diagnostics=True`, and `write` returns it
+only when it left some out.
+
 Style checks are off by default. Turn one on, or turn a default check off, by
 its code in the `rules` option:
 
@@ -178,6 +183,20 @@ carve.render('"Hallo"', {
 carve.to_html(":wiki[Guide]", extensions=[
     {"name": "carve.wiki", "options": {"css_class": "docs", "new_window": True}}
 ], renderers={"carve.wiki": "standard"})
+```
+
+`carve.tableChart` draws a chart from each pipe table with the attribute
+`chart=bar`, `chart=line` or `chart=pie` and keeps the table below it. The first
+column holds the labels. The page needs Chart.js to draw the JSON in the
+`<div class="chart">`. With the option `table` set to `details`, the table goes into
+a collapsed `<details>`, and `summary` sets its label. `static` mode writes the
+plain table. So does a table that cannot be drawn, for example one with a merged
+cell or a value that is not a plain number; the diagnostics give the reason.
+
+```python
+carve.to_html("{chart=bar}\n|= Quarter |= Sales |\n| Q1 | 120 |\n", extensions=[
+    {"name": "carve.tableChart", "options": {"table": "details", "summary": "Numbers"}}
+], renderers={"carve.tableChart": "standard"})
 ```
 
 The standard renderers of three extensions take settings: `mode` (`css` or

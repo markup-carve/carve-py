@@ -122,7 +122,7 @@ def test_extensions_list():
         'carve.fencedRender.mermaid', 'carve.fencedRender.plantuml', 'carve.fencedRender.vega-lite', 'carve.fencedRender.wavedrom',
         'carve.glossary', 'carve.imgFence.image', 'carve.imgFence.img', 'carve.index', 'carve.inlineFootnotesToParentheses',
         'carve.listTable', 'carve.mathBlock', 'carve.references', 'carve.semanticSpan', 'carve.smartQuotes',
-        'carve.spoiler', 'carve.spoilerBlock', 'carve.tabNormalize', 'carve.tabs', 'carve.wiki',
+        'carve.spoiler', 'carve.spoilerBlock', 'carve.tabNormalize', 'carve.tableChart', 'carve.tabs', 'carve.wiki',
     }
 
 
