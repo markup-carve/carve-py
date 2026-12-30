@@ -8,9 +8,9 @@ therefore get an entry of their own.
 
 ## [Unreleased]
 
-## [0.2.4] - 2026-12-30
+## [0.2.4] - 2026-12-31
 
-Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead. Built on carve 0.2.4 (#185).
+Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead. Built on carve 0.2.4 (#182, #185).
 
 ### Breaking
 
@@ -18,9 +18,9 @@ Native renderers, transforms and configured extensions now follow the same rules
 - Invalid options on the same calls, and on every `render_with_host` call, raise `CarveError` instead of being ignored, for example an unknown social placeholder or a renderer for an extension that is not enabled. Correct or remove the option (#179).
 - `render_with_host` refuses a tree with a `"required": True` extension that no renderer registers. It used to render the fallback. Register the extension in `renderers`, with its version alone if only a transform handles it (#178).
 - `to_html` adds the `renderers` argument to the `renderers` option on every path. Without a transform or callback, the argument used to replace the option. Remove selections from the option that should no longer apply (#181).
-- One render expands at most 1,000 includes, and `include-budget` reports the rest. Split a document that needs more (#185).
-- The lint `rules` option refuses ids that are not lint codes, such as `include-budget`. Remove them (#185).
-- `write` refuses an option that its target does not read, such as `alignTables` for HTML. Remove the option that the error names (#185).
+- One render expands at most 1,000 includes, and `include-budget` reports the rest. Split a document that needs more (#185, markup-carve/carve-rs#6330).
+- The lint `rules` option refuses ids that are not lint codes, such as `include-budget`. Remove them (#185, markup-carve/carve-rs#6069).
+- `write` refuses an option that its target does not read, such as `alignTables` for HTML. Remove the option that the error names (#185, markup-carve/carve-rs#6091).
 
 ### Fixes
 
@@ -31,10 +31,16 @@ Native renderers, transforms and configured extensions now follow the same rules
 - A `codeBlockRenderer` template no longer replaces `{syntax}` inside the inserted code (#176).
 - `write` passes on the engine's message for an unknown option. It used to say that the writer was not available (#175).
 - The type stub declares `suppressedDiagnostics` on the results of `lint` and `write` (#185).
+- A straight quote behind a colon or an equals sign closes when a space, the end of the text or closing punctuation follows, so `"Note:"` no longer ends in an opening quote. Compare stored HTML that has such quotes (#182).
+- `fmt`, `to_carve` and `write` add a backslash only where the text needs one, keep more content, and report each loss at its own place. Compare stored `fmt` output (#182).
+- `carve.call` reads the `layout` of a `write` request. It used to ignore it (#182).
+- The `carve.source` field of an imported document names the format it came from. It used to say `html` for every import (#182).
 
 ### Improvements
 
 - `carve.tableChart` draws a bar, line or pie chart from a pipe table and keeps the table. Its options `table` and `summary` can fold the table into a `<details>` (#185).
+- The new lint rule `markdown-table-separator-row`, on by default, reports the separator row of a pasted Markdown table (#182).
+- Long runs of openers, attributes and short blocks are read, written and linted in linear time (#182).
 - `CarveError` always has `name`, `category` and `status`, and adds `path`, `reason`, `option` and `diagnostics` where the engine gives them (#175).
 - The guide lists the output nodes a renderer can return, the stack size a thread needs and the include limits (#174, #181).
 
