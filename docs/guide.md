@@ -118,9 +118,10 @@ Lint diagnostics carry `code`, `severity`, `channel`, `message`, and optional
 them before using them as Python string indices.
 
 A call can leave diagnostics out of the list, for example losses past the
-`maxLosses` option. `suppressedDiagnostics` counts them. `lint` always returns it,
-`render` and `parse` return it with `diagnostics=True`, and `write` returns it
-only when it left some out.
+`maxLosses` option. `suppressedDiagnostics` counts them. `lint` and
+`import_document` always return it, `render` and `parse` return it with
+`diagnostics=True`, and `write` returns it only when it left some out. `fmt` lists
+at most 100 include findings and returns no count.
 
 Style checks are off by default. Turn one on, or turn a default check off, by
 its code in the `rules` option:
@@ -192,6 +193,7 @@ column holds the labels. The page needs Chart.js to draw the JSON in the
 a collapsed `<details>`, and `summary` sets its label. `static` mode writes the
 plain table. So does a table that cannot be drawn, for example one with a merged
 cell or a value that is not a plain number; the diagnostics give the reason.
+A panel of a figure group stays a table without a diagnostic.
 
 ```python
 carve.to_html("{chart=bar}\n|= Quarter |= Sales |\n| Q1 | 120 |\n", extensions=[
