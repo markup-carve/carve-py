@@ -98,8 +98,10 @@ result = carve.render("{{ intro.crv }}", {
 })
 ```
 
-`depth` limits how deep includes nest, `bytes` the size of all included text, and
-`"allowAbsolute": False` refuses absolute paths.
+`depth` limits how deep includes nest, `bytes` the size of all included text,
+`count` the number of includes tried (nested and failed ones too), and
+`"allowAbsolute": False` refuses absolute paths. A host can lower the three
+limits but not raise them.
 
 ## Diagnostics and trees
 

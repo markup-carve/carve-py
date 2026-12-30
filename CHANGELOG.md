@@ -24,6 +24,7 @@ Native renderers, transforms and configured extensions now follow the same rules
 - `render_with_host` with both a tree and a transform returns. It used to hang (#174).
 - Host callbacks accept documents with up to 200 nested blocks. From about 62 levels on, a supplied tree raised an error and a transform was dropped (#174).
 - Calls with a callback, a transform or a configured extension accept `idPrefix`, `xrefDisplay`, an empty `urlPolicy`, and `carve.tab` next to `carve.tabs`. They also apply the settings of the standard `carve.smartQuotes` and `carve.codeGroup` renderers (#176).
+- The new include limit `count` also works on calls with a callback, a transform or a configured extension (#184).
 - A `codeBlockRenderer` template no longer replaces `{syntax}` inside the inserted code (#176).
 - `write` passes on the engine's message for an unknown option. It used to say that the writer was not available (#175).
 

@@ -13,6 +13,12 @@ fn flag(key: &str, value: &Value) -> Result<bool, String> {
         .as_bool()
         .ok_or_else(|| format!("{key} must be a boolean"))
 }
+fn count(key: &str, value: &Value) -> Result<usize, String> {
+    value
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or_else(|| format!("{key} must be a count"))
+}
 fn strings(key: &str, value: &Value) -> Result<Vec<String>, String> {
     value
         .as_array()
@@ -87,12 +93,7 @@ pub(crate) fn read(value: &Value) -> Result<api::RenderOptions, String> {
                     .and_then(|n| u8::try_from(n).ok())
                     .ok_or("headingShift must be a count from 0 to 5")?
             }
-            "maxLosses" => {
-                out.max_losses = item
-                    .as_u64()
-                    .and_then(|n| usize::try_from(n).ok())
-                    .ok_or("maxLosses must be a count")?
-            }
+            "maxLosses" => out.max_losses = count(key, item)?,
             "urlPolicy" => {
                 let policy = item.as_object().ok_or("urlPolicy must be an object")?;
                 out.url_policy = if policy.is_empty() {
@@ -141,18 +142,9 @@ pub(crate) fn read(value: &Value) -> Result<api::RenderOptions, String> {
                     match name.as_str() {
                         "root" | "allowAbsolute" => {}
                         "file" => resolved.file = Some(text("includes.file", value)?.to_string()),
-                        "depth" => {
-                            resolved.depth = value
-                                .as_u64()
-                                .and_then(|n| usize::try_from(n).ok())
-                                .ok_or("includes.depth must be a count")?
-                        }
-                        "bytes" => {
-                            resolved.bytes = value
-                                .as_u64()
-                                .and_then(|n| usize::try_from(n).ok())
-                                .ok_or("includes.bytes must be a count")?
-                        }
+                        "depth" => resolved.depth = count("includes.depth", value)?,
+                        "bytes" => resolved.bytes = count("includes.bytes", value)?,
+                        "count" => resolved.count = count("includes.count", value)?,
                         _ => return Err(format!("unknown includes field {name}")),
                     }
                 }
