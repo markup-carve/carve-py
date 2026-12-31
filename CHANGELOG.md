@@ -21,6 +21,7 @@ Native renderers, transforms and configured extensions now follow the same rules
 - One render expands at most 1,000 includes, and `include-budget` reports the rest. Split a document that needs more (#185, markup-carve/carve-rs#6330).
 - The lint `rules` option refuses ids that are not lint codes, such as `include-budget`. Remove them (#185, markup-carve/carve-rs#6069).
 - `write` refuses an option that its target does not read, such as `alignTables` for HTML. Remove the option that the error names (#185, markup-carve/carve-rs#6091).
+- Enabling `carve.spoiler` or `carve.spoilerBlock` now enables both, and one without a renderer shows its content without the spoiler wrapper. Give both a renderer, for example `"renderers": {"carve.spoiler": "standard", "carve.spoilerBlock": "standard"}` (#182, markup-carve/carve-rs#6097).
 
 ### Fixes
 
