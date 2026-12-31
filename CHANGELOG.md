@@ -10,7 +10,7 @@ therefore get an entry of their own.
 
 ## [0.2.4] - 2026-12-31
 
-Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead. Built on carve 0.2.4 (#182, #185).
+Native renderers, transforms and configured extensions now follow the same rules as the other calls, and some calls that used to hide a problem raise instead. Built on carve-rs 0.2.5 (#182, #185).
 
 ### Breaking
 
