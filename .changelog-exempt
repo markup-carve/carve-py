@@ -1,2 +1,4 @@
 # Merged pull requests that carry no changelog entry, one per line: <number>: <reason>
 158: release gate only, the packages do not change
+171: release gate only, the packages do not change
+173: release gate only, the packages do not change

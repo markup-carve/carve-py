@@ -94,3 +94,24 @@ def test_the_renderers_argument_does_not_hide_a_wrong_option():
                 carve.to_html("Hi", options, renderers={"carve.tabs": "standard"}, transforms=transforms)
             messages.append(str(raised.value))
         assert messages[0] == messages[1]
+
+
+@pytest.mark.parametrize("extension_options", [
+    {},
+    {"extensions": [{"name": "carve.wiki", "options": {"css_class": "w"}}],
+     "renderers": {"carve.wiki": "standard"}},
+])
+def test_include_count_limits_with_and_without_extension_options(tmp_path, extension_options):
+    (tmp_path / "a.crv").write_text("Text.\n", encoding="utf-8")
+    includes = {"root": str(tmp_path), "file": "p.crv", "count": 1}
+    source = "{{ a.crv }}\n\n{{ a.crv }}\n"
+    result = carve.render(source, {"includes": includes, **extension_options}, diagnostics=True)
+    assert result["html"].count("Text.") == 1
+    assert "include-budget" in [row["code"] for row in result["diagnostics"]]
+    assert result == carve.render(source, {"includes": includes}, diagnostics=True)
+    options = {"includes": includes, **extension_options}
+    assert carve.render_with_host(source, options)["html"] == result["html"]
+    assert carve.to_html(source, options, transforms=[identity]) == result["html"]
+    for wrong in (-1, 1.5, "1", True):
+        with pytest.raises(carve.CarveError, match="a limit is not a count"):
+            carve.render(source, {"includes": {**includes, "count": wrong}, **extension_options})

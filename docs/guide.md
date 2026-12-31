@@ -1,9 +1,9 @@
 # Carve 0.2 Python guide
 
-This package uses the published Carve 0.2 engine (`carve-lang` 0.2.3,
+This package uses the published Carve 0.2 engine (`carve-lang` 0.2.5,
 imported as `carve`) at the version in `Cargo.lock`. Its Python functions
-return dictionaries with the same camelCase keys as the public Rust JSON boundary. The [type stub](../carve.pyi) documents
-the records.
+return dictionaries with the same camelCase keys as the public Rust JSON
+boundary. The [type stub](../carve.pyi) documents the records.
 
 ## Build from source
 
@@ -23,8 +23,8 @@ import carve
 
 html = carve.render("Hello *world*")["html"]
 html_with_notes = carve.render("Hello", diagnostics=True)
-tree = carve.parse("# Title", positions=True)["tree"]
-parsed = carve.parse("# Title", diagnostics=True)
+tree = carve.parse("= Title", positions=True)["tree"]
+parsed = carve.parse("= Title", diagnostics=True)
 ```
 
 `carve.to_html(source, options=None)` remains as a string result convenience
@@ -98,12 +98,17 @@ result = carve.render("{{ intro.crv }}", {
 })
 ```
 
+`depth` limits how deep includes nest, `bytes` the size of all included text,
+`count` the number of includes tried (nested and failed ones too), and
+`"allowAbsolute": False` refuses absolute paths. A host can lower the three
+limits but not raise them.
+
 ## Diagnostics and trees
 
 ```python
-warnings = carve.lint("# Title")["diagnostics"]
-rendered = carve.render("# Title", diagnostics=True)
-tree = carve.parse("# Title")["tree"]
+warnings = carve.lint("= Title")["diagnostics"]
+rendered = carve.render("= Title", diagnostics=True)
+tree = carve.parse("= Title")["tree"]
 written = carve.write(tree, "html")
 ```
 
@@ -111,6 +116,12 @@ Lint diagnostics carry `code`, `severity`, `channel`, `message`, and optional
 `path`, `range`, `file`, and `foreignType`. `range.startOffset` and
 `range.endOffset` count UTF-8 bytes, as in the 0.2 tooling contract. Convert
 them before using them as Python string indices.
+
+A call can leave diagnostics out of the list, for example losses past the
+`maxLosses` option. `suppressedDiagnostics` counts them. `lint` and
+`import_document` always return it, `render` and `parse` return it with
+`diagnostics=True`, and `write` returns it only when it left some out. `fmt` lists
+at most 100 include findings and returns no count.
 
 Style checks are off by default. Turn one on, or turn a default check off, by
 its code in the `rules` option:
@@ -152,9 +163,8 @@ raises `carve.IncludeRegionError` with `rule == "include-region-invalid"`.
 ## Standard extensions
 
 The engine's standard extensions are provisional. `carve.extensions()` lists
-them (`carve.cite`, `carve.imgFence.image`, `carve.imgFence.img`, `carve.tabs`,
-`carve.wiki`). Select them with `extensions`, and their standard renderers
-with `renderers`:
+them, for example `carve.cite`, `carve.tabs` and `carve.wiki`. Select them with
+`extensions`, and their standard renderers with `renderers`:
 
 ```python
 carve.to_html(source, extensions=["carve.tabs"], renderers={"carve.tabs": "standard"})
@@ -174,6 +184,21 @@ carve.render('"Hallo"', {
 carve.to_html(":wiki[Guide]", extensions=[
     {"name": "carve.wiki", "options": {"css_class": "docs", "new_window": True}}
 ], renderers={"carve.wiki": "standard"})
+```
+
+`carve.tableChart` draws a chart from each pipe table with the attribute
+`chart=bar`, `chart=line` or `chart=pie` and keeps the table below it. The first
+column holds the labels. The page needs Chart.js to draw the JSON in the
+`<div class="chart">`. With the option `table` set to `details`, the table goes into
+a collapsed `<details>`, and `summary` sets its label. `static` mode writes the
+plain table. So does a table that cannot be drawn, for example one with a merged
+cell or a value that is not a plain number; the diagnostics give the reason.
+A panel of a figure group stays a table without a diagnostic.
+
+```python
+carve.to_html("{chart=bar}\n|= Quarter |= Sales |\n| Q1 | 120 |\n", extensions=[
+    {"name": "carve.tableChart", "options": {"table": "details", "summary": "Numbers"}}
+], renderers={"carve.tableChart": "standard"})
 ```
 
 The standard renderers of three extensions take settings: `mode` (`css` or
@@ -202,7 +227,7 @@ receive a JSON-shaped resolved document and return the edited document. Pass
 ```python
 import carve
 
-result = carve.render_with_host("# Guide", transforms=[lambda tree: tree])
+result = carve.render_with_host("= Guide", transforms=[lambda tree: tree])
 print(result["html"])
 ```
 
@@ -220,6 +245,10 @@ A renderer returns a string of HTML or one output node as a dictionary:
 - `{"type": "fragment", "children": [...]}`
 - `{"type": "content", "block": True, "nodes": node["fallback"]}`, tree nodes the engine renders
 - `{"type": "raw", "html": "<b>x</b>"}`
+
+A result whose JSON nests deeper than 127 levels, which is about 60 nested nodes,
+counts as a failed renderer. The limit is higher for a `tree=` that nests deeper
+than that itself.
 
 HTML strings and `raw` nodes are trusted: the engine writes them unchanged, also
 with `rawHtml` set to `False`. Escape text from the document yourself or return
@@ -252,7 +281,8 @@ Other 0.1 calls map to 0.2 ones:
   `to_html(source, extensions=[...])` or use `to_html_with_extensions`.
 - `render_ast_json(tree_json)`: `write(tree, "html")` renders a 0.2 tree.
 - `render_with_includes(...)`: `render(source, {"includes": {...}})` with the
-  include root shown under Includes. The 0.1 include limits and caption hints
-  have no 0.2 option.
+  include root shown under Includes. `max_depth` and `max_bytes` became `depth`
+  and `bytes` there. The other 0.1 include limits and caption hints have no 0.2
+  option.
 - `from_html(source, mode)`: `from_html(source)` and `import_document` take no
   mode and return the 0.2 import record.

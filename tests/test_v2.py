@@ -123,6 +123,14 @@ def test_source_writer_and_html_import():
     assert carve.from_html("<p>Hi</p>")["source"] == "Hi\n"
 
 
+def test_html_import_table_with_a_width_gap():
+    imported = carve.from_html(
+        '<table id="t"><colgroup><col><col style="width:30%"></colgroup><tr><td>a</td><td>b</td></tr></table>'
+    )
+    assert imported["source"] == "{#t}\n| a | b |\n"
+    assert [diagnostic["code"] for diagnostic in imported["diagnostics"]] == ["field-unspellable"]
+
+
 def test_include_root(tmp_path):
     (tmp_path / "part.crv").write_text("*included*", encoding="utf-8")
     result = carve.render("{{ part.crv }}", {"includes": {"root": str(tmp_path), "file": "book.crv"}})
