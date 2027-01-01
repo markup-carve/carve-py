@@ -216,6 +216,8 @@ option by extension name, and the argument wins for a name in both. This holds
 with and without `transforms`. In `to_html`, a non-empty `extensions` argument
 replaces the `extensions` option, and a selection in the options for an extension
 that is no longer enabled is dropped when the argument selects a standard renderer.
+A selection may also name an extension that an enabled one brings with it, such as
+`carve.spoiler` with `carve.spoilerBlock` or `carve.term` with `carve.glossary`.
 
 `renderers` also accepts Python callables through the native host. A callable
 handles both channels; a dictionary with `interactive` and `static` callables

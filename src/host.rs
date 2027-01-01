@@ -253,6 +253,18 @@ fn register(
         .map_err(|e| super::engine_error(py, &e))
 }
 
+/// Whether one of the `enabled` extensions brings `name` with it (C2-X-072). Only the engine knows the members.
+fn is_member(enabled: &Bound<'_, PyAny>, name: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let py = enabled.py();
+    let renderers = PyDict::new(py);
+    renderers.set_item(name, "standard")?;
+    let options = PyDict::new(py);
+    options.set_item("extensions", enabled)?;
+    options.set_item("renderers", renderers)?;
+    let request = super::request(py, "render", Some(""), Some(options))?;
+    Ok(super::execute(py, &request).is_ok())
+}
+
 /// Adds the standard selections of the `renderers` argument to the ones in `options`. The
 /// argument wins for a name in both.
 pub(super) fn add_renderers(
@@ -276,10 +288,11 @@ pub(super) fn add_renderers(
         .flat_map(|own| own.cast::<PyDict>())
         .flat_map(|own| own.iter())
     {
-        if enabled
-            .as_ref()
-            .is_some_and(|names| names.contains(&name).unwrap_or(false))
-        {
+        let keeps = match &enabled {
+            Some(names) => names.contains(&name).unwrap_or(false) || is_member(names, &name)?,
+            None => false,
+        };
+        if keeps {
             merged.set_item(name, selection)?;
         }
     }
@@ -289,11 +302,12 @@ pub(super) fn add_renderers(
 
 /// Lets the engine check the options and the standard renderer selections, so the host path
 /// refuses what the JSON path refuses. Extension options stay with [`super::standard_options`].
+/// Returns the selected names that `extensions` does not list, each a member of a listed extension.
 fn check_options(
     options: Option<&Bound<'_, PyDict>>,
     renderers: Option<&Bound<'_, PyDict>>,
     py: Python<'_>,
-) -> PyResult<()> {
+) -> PyResult<Vec<String>> {
     let checked = match options {
         Some(options) => options.copy()?,
         None => PyDict::new(py),
@@ -327,10 +341,21 @@ fn check_options(
     }
     add_renderers(&checked, &selected)?;
     if checked.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
+    let listed = checked.get_item("extensions")?;
+    let selections = checked.get_item("renderers")?;
     super::execute(py, &super::request(py, "render", Some(""), Some(checked))?)?;
-    Ok(())
+    let mut members = Vec::new();
+    if let (Some(listed), Some(selections)) = (listed, selections) {
+        for name in selections.try_iter()? {
+            let name = name?;
+            if !listed.contains(&name)? {
+                members.push(name.extract()?);
+            }
+        }
+    }
+    Ok(members)
 }
 
 /// The settings of a `standard` renderer selection as options of its extension.
@@ -389,7 +414,7 @@ pub(super) fn render_host(
         .map_err(|e| super::engine_error(py, &e))?
         .unwrap_or_default();
     let declarations = Arc::new(RwLock::new(known.clone()));
-    check_options(options, renderers, py)?;
+    let mut members = check_options(options, renderers, py)?;
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
         super::host_options::read(&value).map_err(|e| super::option_error(py, e))?
@@ -482,9 +507,16 @@ pub(super) fn render_host(
                 } else {
                     false
                 };
+                if name == "carve.references" && members.iter().any(|name| name == "carve.cite") {
+                    // `enable_standard` gives `carve.cite` a renderer only with the whole citations bundle.
+                    configured.get_or_insert_default();
+                }
                 if let Some(config) = configured.as_ref() {
-                    super::standard_options::register(&mut host, &name, config, selected, aria)
-                        .map_err(|e| super::invalid_option(py, "extensions", e))?;
+                    let given = super::standard_options::register(
+                        &mut host, &name, config, selected, aria, &members,
+                    )
+                    .map_err(|e| super::invalid_option(py, "extensions", e))?;
+                    members.retain(|name| !given.contains(name));
                 } else {
                     let standard = name
                         .parse::<api::StandardExtension>()
@@ -501,6 +533,13 @@ pub(super) fn render_host(
                 }
             }
         }
+    }
+    for name in members {
+        let standard = name
+            .parse::<api::StandardExtension>()
+            .map_err(|e| super::option_error(py, e.to_string()))?;
+        host.enable_standard(standard, api::StandardOptions::new().with_renderer(true))
+            .map_err(|e| super::engine_error(py, &e))?;
     }
     let mut implemented = Vec::new();
     if let Some(renderers) = renderers {

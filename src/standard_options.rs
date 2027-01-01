@@ -130,7 +130,9 @@ pub(super) fn register(
     options: &Map<String, Value>,
     renderer: bool,
     aria: bool,
-) -> Result<(), String> {
+    members: &[String],
+) -> Result<Vec<String>, String> {
+    let mut given = Vec::new();
     let bundle = match name {
         "carve.externalLinks" => {
             keys(options, &["target", "rel", "nofollow"])?;
@@ -548,13 +550,17 @@ pub(super) fn register(
             None
         }
     };
-    if let Some(bundle) = bundle {
-        host.register(if renderer {
+    if let Some(mut bundle) = bundle {
+        given.extend(
             bundle
-        } else {
-            bundle.without_renderers()
-        })
-        .map_err(|e| e.to_string())
+                .extensions
+                .iter()
+                .map(|e| e.declaration().name.clone()),
+        );
+        if !renderer {
+            bundle = with_renderers_of(bundle, members);
+        }
+        host.register(bundle).map_err(|e| e.to_string())
     } else {
         let settings = api::StandardOptions::new()
             .with_renderer(renderer)
@@ -570,5 +576,22 @@ pub(super) fn register(
         )
         .map_err(|e| e.to_string())
     }
-    .map_err(|e| format!("extension {name}: {e}"))
+    .map_err(|e| format!("extension {name}: {e}"))?;
+    Ok(given)
+}
+
+/// The bundle with the renderers of the named extensions only, in its own order.
+fn with_renderers_of(mut bundle: ext::Bundle, names: &[String]) -> ext::Bundle {
+    let (kept, bare): (Vec<_>, Vec<_>) = std::mem::take(&mut bundle.extensions)
+        .into_iter()
+        .enumerate()
+        .partition(|(_, extension)| names.contains(&extension.declaration().name));
+    let (places, bare): (Vec<_>, Vec<_>) = bare.into_iter().unzip();
+    bundle.extensions = bare;
+    let mut bundle = bundle.without_renderers();
+    let bare = std::mem::take(&mut bundle.extensions);
+    let mut all: Vec<_> = places.into_iter().zip(bare).chain(kept).collect();
+    all.sort_by_key(|(place, _)| *place);
+    bundle.extensions = all.into_iter().map(|(_, extension)| extension).collect();
+    bundle
 }

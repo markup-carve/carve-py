@@ -115,3 +115,73 @@ def test_include_count_limits_with_and_without_extension_options(tmp_path, exten
     for wrong in (-1, 1.5, "1", True):
         with pytest.raises(carve.CarveError, match="a limit is not a count"):
             carve.render(source, {"includes": {**includes, "count": wrong}, **extension_options})
+
+
+MEMBER_SOURCE = """= Guide
+
+:spoiler[hi] and :cite[doe] and :term[Carve] and :index[markup]
+
+::: spoiler
+inside
+:::
+
+::: glossary
+:: Carve
+: A markup language.
+:::
+
+::: index
+:::
+
+::: references
+:::
+
+::: bibliography
+:: doe
+Doe, J. (2020). Book.
+:::
+"""
+
+
+def accepts_member(name, member):
+    try:
+        carve.render("", {"extensions": [name], "renderers": {member: "standard"}})
+    except carve.CarveError:
+        return False
+    return True
+
+
+# The names one extension brings with it, as the engine accepts them (C2-X-072).
+STANDARD = [*carve.extensions(), "carve.term", "carve.indexTerm"]
+MEMBERS = [(name, member) for name in STANDARD for member in STANDARD
+           if name != member and accepts_member(name, member)]
+
+
+def test_the_engine_still_has_members():
+    assert {("carve.spoilerBlock", "carve.spoiler"), ("carve.references", "carve.cite"),
+            ("carve.index", "carve.indexTerm"), ("carve.glossary", "carve.term")} <= set(MEMBERS)
+
+
+@pytest.mark.parametrize("name, member", MEMBERS)
+@pytest.mark.parametrize("both", [False, True])
+def test_a_member_takes_its_renderer_on_the_host_path(name, member, both):
+    selected = {member: "standard", **({name: "standard"} if both else {})}
+    options = {"extensions": [name], "renderers": selected}
+    expected = carve.render(MEMBER_SOURCE, options, diagnostics=True)
+    if not both:
+        assert carve.render(MEMBER_SOURCE, {"extensions": [name]}, diagnostics=True) != expected
+    assert carve.render_with_host(MEMBER_SOURCE, options) == expected
+    assert carve.render_with_host(MEMBER_SOURCE, {"extensions": [name]}, renderers=selected) == expected
+    assert carve.to_html(MEMBER_SOURCE, options, transforms=[identity]) == expected["html"]
+    configured = {"extensions": [{"name": name, "options": {}}], "renderers": selected}
+    assert carve.render(MEMBER_SOURCE, configured, diagnostics=True) == expected
+
+
+@pytest.mark.parametrize("transforms", [None, [identity]])
+def test_the_renderers_argument_keeps_a_member_selection_of_the_options(transforms):
+    options = {"extensions": ["carve.spoilerBlock", "carve.wiki"], "renderers": {"carve.spoiler": "standard"}}
+    html = carve.to_html(":spoiler[hi]", options, renderers={"carve.wiki": "standard"}, transforms=transforms)
+    assert html == '<p><span class="spoiler">hi</span></p>'
+    replaced = carve.to_html(":spoiler[hi]", options, extensions=["carve.wiki"],
+                             renderers={"carve.wiki": "standard"}, transforms=transforms)
+    assert replaced == '<p><span class="ext-spoiler">hi</span></p>'
