@@ -15,6 +15,14 @@ class Range(TypedDict):
     startOffset: int
     endOffset: int
 
+class _Include(TypedDict):
+    range: Range
+
+class IncludedBy(_Include, total=False):
+    """An include node that led to the file of a diagnostic, from the top document inward."""
+
+    file: str
+
 class Diagnostic(TypedDict, total=False):
     code: str
     severity: str
@@ -24,6 +32,7 @@ class Diagnostic(TypedDict, total=False):
     range: Range
     file: str
     foreignType: str
+    includedBy: List[IncludedBy]
 
 class RenderResult(TypedDict, total=False):
     html: str
@@ -51,7 +60,10 @@ class WriteResult(_Written, total=False):
     suppressedDiagnostics: int
 
 class CarveError(ValueError):
-    """An error of the engine, with the fields of its error record."""
+    """An error of the engine, with the fields of its error record.
+
+    The import format of an import error is `getattr(error, "from")`: the name is a keyword.
+    """
 
     name: str
     category: str
@@ -60,6 +72,10 @@ class CarveError(ValueError):
     reason: Optional[str]
     option: Optional[str]
     diagnostics: Optional[List[Diagnostic]]
+    suppressedDiagnostics: Optional[int]
+    profile: Optional[str]
+    limit: Optional[int]
+    report: Optional[Dict[str, Any]]
 
 Options = Dict[str, Any]
 ExtensionEntry = Union[str, Dict[str, Any]]

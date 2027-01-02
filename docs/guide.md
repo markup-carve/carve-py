@@ -73,7 +73,10 @@ threading.Thread(target=lambda: carve.to_html(source)).start()
 
 A refused call raises `carve.CarveError`, a `ValueError`. It carries the engine's
 error record: `name`, `category` and `status`, and where the error has them
-`path`, `reason`, `option` and `diagnostics` (otherwise `None`).
+`path`, `reason`, `option`, `diagnostics`, `suppressedDiagnostics`, `profile`,
+`limit`, `from` and `report` (otherwise `None`). A source that is too long for its
+profile sets `profile` and `limit`. An import error sets `from`, which is a Python
+keyword: read it with `getattr(error, "from")`.
 
 ```python
 try:
@@ -113,7 +116,9 @@ written = carve.write(tree, "html")
 ```
 
 Lint diagnostics carry `code`, `severity`, `channel`, `message`, and optional
-`path`, `range`, `file`, and `foreignType`. `range.startOffset` and
+`path`, `range`, `file`, `includedBy`, and `foreignType`. `includedBy` lists the
+includes that led to `file`, from the top document inward, each with its `range`
+and, inside another included file, its `file`. `range.startOffset` and
 `range.endOffset` count UTF-8 bytes, as in the 0.2 tooling contract. Convert
 them before using them as Python string indices.
 

@@ -118,11 +118,11 @@ def test_extensions_list():
         'carve.autolink', 'carve.externalLinks', 'carve.headingNumbers',
         'carve.headingPermalinks', 'carve.headingReference', 'carve.linkPolicy', 'carve.toc', 'carve.tocPlacement',
         'carve.cite', 'carve.codeCallouts', 'carve.codeGroup', 'carve.colorSwatch', 'carve.details',
-        'carve.fencedRender.abc', 'carve.fencedRender.chart', 'carve.fencedRender.d2', 'carve.fencedRender.graphviz',
-        'carve.fencedRender.mermaid', 'carve.fencedRender.plantuml', 'carve.fencedRender.vega-lite', 'carve.fencedRender.wavedrom',
-        'carve.glossary', 'carve.imgFence.image', 'carve.imgFence.img', 'carve.index', 'carve.inlineFootnotesToParentheses',
+        'carve.fencedRender.abc', 'carve.fencedRender.chart', 'carve.fencedRender.d2', 'carve.fencedRender.dot', 'carve.fencedRender.graphviz',
+        'carve.fencedRender.mermaid', 'carve.fencedRender.plantuml', 'carve.fencedRender.puml', 'carve.fencedRender.vega-lite', 'carve.fencedRender.wavedrom',
+        'carve.glossary', 'carve.imgFence.image', 'carve.imgFence.img', 'carve.index', 'carve.indexTerm', 'carve.inlineFootnotesToParentheses',
         'carve.listTable', 'carve.mathBlock', 'carve.references', 'carve.semanticSpan', 'carve.smartQuotes',
-        'carve.spoiler', 'carve.spoilerBlock', 'carve.tabNormalize', 'carve.tableChart', 'carve.tabs', 'carve.wiki',
+        'carve.spoiler', 'carve.spoilerBlock', 'carve.tab', 'carve.tabNormalize', 'carve.tableChart', 'carve.tabs', 'carve.term', 'carve.wiki',
     }
 
 

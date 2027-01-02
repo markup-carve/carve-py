@@ -1,5 +1,6 @@
 //! Python transport for the public Carve 0.2 JSON call boundary.
 
+mod callback_node;
 mod host;
 mod host_options;
 mod standard_options;
@@ -54,7 +55,17 @@ fn guard<T>(f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
 }
 
 /// The optional fields of the engine's error record; `None` on an error without them.
-const ERROR_DETAILS: [&str; 4] = ["path", "reason", "option", "diagnostics"];
+const ERROR_DETAILS: [&str; 9] = [
+    "path",
+    "reason",
+    "option",
+    "diagnostics",
+    "suppressedDiagnostics",
+    "profile",
+    "limit",
+    "from",
+    "report",
+];
 
 fn option_error(py: Python<'_>, message: impl Into<String>) -> PyErr {
     let error = CarveError::new_err(message.into());
@@ -93,6 +104,10 @@ fn engine_error(py: Python<'_>, source: &api::Error) -> PyErr {
             api::Error::Option { option, .. } => value.setattr("option", option),
             api::Error::Render { diagnostics, .. } => {
                 value.setattr("diagnostics", host::python_entries(py, diagnostics)?)
+            }
+            api::Error::Input { profile, limit, .. } => {
+                value.setattr("profile", profile.as_str())?;
+                value.setattr("limit", *limit)
             }
             _ => Ok(()),
         }
@@ -332,15 +347,18 @@ const STANDARD_EXTENSIONS: &[&str] = &[
     "carve.fencedRender.abc",
     "carve.fencedRender.chart",
     "carve.fencedRender.d2",
+    "carve.fencedRender.dot",
     "carve.fencedRender.graphviz",
     "carve.fencedRender.mermaid",
     "carve.fencedRender.plantuml",
+    "carve.fencedRender.puml",
     "carve.fencedRender.vega-lite",
     "carve.fencedRender.wavedrom",
     "carve.glossary",
     "carve.imgFence.image",
     "carve.imgFence.img",
     "carve.index",
+    "carve.indexTerm",
     "carve.inlineFootnotesToParentheses",
     "carve.listTable",
     "carve.mathBlock",
@@ -349,9 +367,11 @@ const STANDARD_EXTENSIONS: &[&str] = &[
     "carve.smartQuotes",
     "carve.spoiler",
     "carve.spoilerBlock",
+    "carve.tab",
     "carve.tabNormalize",
     "carve.tableChart",
     "carve.tabs",
+    "carve.term",
     "carve.wiki",
 ];
 
