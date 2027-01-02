@@ -91,6 +91,33 @@ def test_registration_errors_carry_the_record():
     assert (record["name"], record["status"]) == ("CarveOptionError", 2)
 
 
+@pytest.mark.parametrize("call", [
+    lambda: carve.render("a" * 10001, {"profile": "minimal"}),
+    lambda: carve.render_with_host("a" * 10001, {"profile": "minimal"}),
+])
+def test_an_input_error_names_its_profile_and_limit(call):
+    with pytest.raises(carve.CarveError) as raised:
+        call()
+    error = raised.value
+    assert (error.name, error.profile, error.limit) == ("CarveInputError", "minimal", 10000)
+    assert error.report is None
+
+
+def test_an_import_error_names_its_format_and_limit():
+    with pytest.raises(carve.CarveError) as raised:
+        carve.import_document("<p>hi</p>", options={"maxNodes": 1})
+    error = raised.value
+    assert (error.name, getattr(error, "from"), error.option, error.limit) == (
+        "ImportLimitError", "html", "maxNodes", 1)
+
+
+def test_an_export_error_counts_the_losses_it_leaves_out():
+    tree = carve.parse("{.tip}\nTea")["tree"]
+    with pytest.raises(carve.CarveError) as raised:
+        carve.write(tree, "markdown", {"strictLosses": True, "maxLosses": 0})
+    assert (raised.value.diagnostics, raised.value.suppressedDiagnostics) == ([], 1)
+
+
 def test_writer_refusal_carries_its_diagnostics():
     record = fields(lambda: carve.to_carve("= \r"))
     assert record["name"] == "CarveWriteError"

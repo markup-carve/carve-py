@@ -23,6 +23,18 @@ def records():
     return out
 
 
+def test_the_stub_names_the_keys_of_a_diagnostic_in_an_included_file(tmp_path):
+    (tmp_path / "mid.crv").write_text("{{ leaf.crv }}\n", encoding="utf-8")
+    (tmp_path / "leaf.crv").write_text("[x](javascript:a)\n", encoding="utf-8")
+    includes = {"root": str(tmp_path), "file": "book.crv"}
+    result = carve.render("{{ mid.crv }}", {"includes": includes}, diagnostics=True)
+    (entry,) = result["diagnostics"]
+    assert entry["file"] == "leaf.crv"
+    assert set(entry) <= set.union(*records()["Diagnostic"])
+    required, optional = records()["IncludedBy"]
+    assert [set(step) for step in entry["includedBy"]] == [required, required | optional]
+
+
 RAW = "`<b>`{=html} `<b>`{=html}\n"
 
 

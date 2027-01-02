@@ -8,7 +8,9 @@ use pyo3::types::{PyAny, PyDict, PyList, PyString};
 use serde_json::{Map, Value};
 use std::sync::{Arc, RwLock};
 
-type Declarations = Arc<RwLock<Vec<ExtensionDeclaration>>>;
+/// The declarations of the supplied tree and of each transformed one. The engine can still refuse
+/// a transformed tree, and then renders the one before it.
+type Declarations = Arc<RwLock<Vec<Vec<ExtensionDeclaration>>>>;
 
 pub(super) fn has_configured_extensions(options: &Bound<'_, PyDict>) -> bool {
     options
@@ -119,7 +121,14 @@ impl Renderer for PythonRenderer {
     fn render(&self, node: &api::ast::Node, _cx: &RenderContext<'_>) -> Result<Output, api::Error> {
         Python::attach(|py| {
             let declarations = self.declarations.read().map_err(engine_error)?;
-            let arg = callback_node(py, node, &declarations)?;
+            let mut arg = Err(engine_error("no declarations"));
+            for known in declarations.iter().rev() {
+                arg = callback_node(py, node, known);
+                if arg.is_ok() {
+                    break;
+                }
+            }
+            let arg = arg?;
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             if let Ok(html) = result.extract::<String>(py) {
                 return Ok(Output::raw(html));
@@ -165,23 +174,9 @@ fn callback_node<'py>(
     } else {
         declarations.push(declaration);
     }
-    let mut document = api::ast::Document::default();
-    document.ast_version = "3.0".into();
-    document.extensions = Some(declarations.clone());
-    if inline {
-        let mut paragraph = api::ast::Paragraph::default();
-        paragraph.children.push(node.clone());
-        document
-            .children
-            .push(api::ast::Node::Paragraph(Box::new(paragraph)));
-    } else {
-        document.children.push(node.clone());
-    }
-    let mut options = api::TreeReadOptions::default();
-    options.extensions = &declarations;
-    let tree = Tree::try_from_document(&document, &options)?;
+    let json = super::callback_node::document_json(node, inline, &declarations)?;
     let first = |parent: Bound<'py, PyAny>| parent.get_item("children")?.get_item(0);
-    let node = python_json(py, &api::encode_tree(&tree)).and_then(first);
+    let node = python_json(py, &json).and_then(first);
     if inline { node.and_then(first) } else { node }.map_err(engine_error)
 }
 
@@ -214,7 +209,10 @@ impl DocumentTransform for PythonTransform {
             let mut options = api::TreeReadOptions::default();
             options.extensions = &known;
             let tree = api::decode_tree(&next, &options)?;
-            *self.declarations.write().map_err(engine_error)? = declarations;
+            self.declarations
+                .write()
+                .map_err(engine_error)?
+                .push(declarations);
             Ok(tree)
         })
     }
@@ -413,7 +411,7 @@ pub(super) fn render_host(
         .transpose()
         .map_err(|e| super::engine_error(py, &e))?
         .unwrap_or_default();
-    let declarations = Arc::new(RwLock::new(known.clone()));
+    let declarations = Arc::new(RwLock::new(vec![known.clone()]));
     let mut members = check_options(options, renderers, py)?;
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
@@ -469,7 +467,7 @@ pub(super) fn render_host(
                         .and_then(|map| map.get_item(&name).ok().flatten())
                 });
                 let selection = keyword.or(option);
-                if name == "carve.tab" && configured.is_none() {
+                if name == "carve.tab" && configured.as_ref().is_none_or(Map::is_empty) {
                     // A member of carve.tabs, as in the engine's own option reader.
                     if selection.is_some() {
                         return Err(super::invalid_option(

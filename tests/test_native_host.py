@@ -240,3 +240,57 @@ def test_transform_returning_an_unregistered_required_extension_fails():
     result = carve.render_with_host("Hi", transforms=[lambda _: required_tree()],
                                     renderers={"ex.note": lambda _: "<b>note</b>"})
     assert (result["html"], result["diagnostics"]) == ("<b>note</b>", [])
+
+
+def resource_tree():
+    tree = note_tree()
+    tree["children"][0]["resourceIds"] = ["cover"]
+    tree["resources"] = [{"id": "cover", "mediaType": "image/png", "digest": "sha256:" + "0" * 64}]
+    return tree
+
+
+def payload_tree():
+    tree = resource_tree()
+    del tree["children"][0]["resourceIds"]
+    tree["children"][0]["payload"] = [{"format": "application/json", "value": {"resourceId": "cover"}}]
+    return tree
+
+
+def header_tree():
+    def row(**cell):
+        text = {"type": "cell_paragraph", "children": [{"type": "text", "value": "x"}]}
+        return [{"type": "table_row", "children": [{"type": "table_cell", "children": [text], **cell}]}]
+
+    tree = note_tree()
+    tree["children"][0]["children"] = [{"type": "table", "columns": [], "children": [
+        {"type": "table_body", "children": row(header=False, headerIds=["h"])}]}]
+    tree["children"].append({"type": "table", "columns": [], "children": [
+        {"type": "table_head", "children": row(header=True, attrs={"id": "h"})}]})
+    return tree
+
+
+@pytest.mark.parametrize("make", [resource_tree, payload_tree, header_tree])
+def test_renderer_receives_a_node_with_references_outside_it(make):
+    seen = []
+    renderers = {"ex.note": lambda node: seen.append(node) or "<b>note</b>"}
+    for result in (carve.render_with_host("", tree=make(), renderers=renderers),
+                   carve.render_with_host("Hi", transforms=[lambda _: make()], renderers=renderers)):
+        assert result["html"].startswith("<b>note</b>")
+        assert result["diagnostics"] == []
+    assert seen == [make()["children"][0]] * 2
+
+
+def test_refused_transform_keeps_the_declarations_of_its_input():
+    tree = note_tree()
+    tree["extensions"].append({"name": "ex.inner", "version": "1", "required": False, "slots": []})
+    tree["children"][0]["children"] = [{"type": "block_extension", "name": "ex.inner", "version": "1",
+                                        "children": [], "fallback": []}]
+
+    def repeat_id(view):
+        twice = {"type": "paragraph", "attrs": {"id": "x"}, "children": []}
+        return {**view, "extensions": [], "children": [twice, twice]}
+
+    result = carve.render_with_host("", tree=tree, transforms=[repeat_id],
+                                    renderers={"ex.note": lambda _: "<b>note</b>"})
+    assert result["html"] == "<b>note</b>"
+    assert [entry["code"] for entry in result["diagnostics"]] == ["extension-transform-failed"]
