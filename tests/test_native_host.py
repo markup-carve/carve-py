@@ -249,6 +249,13 @@ def resource_tree():
     return tree
 
 
+def payload_tree():
+    tree = resource_tree()
+    del tree["children"][0]["resourceIds"]
+    tree["children"][0]["payload"] = [{"format": "application/json", "value": {"resourceId": "cover"}}]
+    return tree
+
+
 def header_tree():
     def row(**cell):
         text = {"type": "cell_paragraph", "children": [{"type": "text", "value": "x"}]}
@@ -262,7 +269,7 @@ def header_tree():
     return tree
 
 
-@pytest.mark.parametrize("make", [resource_tree, header_tree])
+@pytest.mark.parametrize("make", [resource_tree, payload_tree, header_tree])
 def test_renderer_receives_a_node_with_references_outside_it(make):
     seen = []
     renderers = {"ex.note": lambda node: seen.append(node) or "<b>note</b>"}

@@ -18,10 +18,12 @@ impl References {
             Node::BlockExtension(item) => {
                 self.resources
                     .extend(item.resource_ids.iter().flatten().cloned());
+                self.collect_payload(item.payload.as_deref());
             }
             Node::InlineExtension(item) => {
                 self.resources
                     .extend(item.resource_ids.iter().flatten().cloned());
+                self.collect_payload(item.payload.as_deref());
             }
             Node::Image(item) => {
                 self.resources
@@ -58,6 +60,12 @@ impl References {
         });
     }
 
+    fn collect_payload(&mut self, payload: Option<&[ast::ExtensionPayload]>) {
+        for part in payload.into_iter().flatten() {
+            self.collect_json(&part.value);
+        }
+    }
+
     fn collect_json(&mut self, value: &Value) {
         let strings = |value: &Value| -> Vec<String> {
             let items = value.as_array().into_iter().flatten();
@@ -77,7 +85,10 @@ impl References {
                     self.own_headers
                         .extend(value["attrs"]["id"].as_str().map(str::to_string));
                 }
-                map.values().for_each(|item| self.collect_json(item));
+                // The reader takes these two as they are.
+                map.iter()
+                    .filter(|(key, _)| !matches!(key.as_str(), "data" | "props"))
+                    .for_each(|(_, item)| self.collect_json(item));
             }
             _ => {}
         }
@@ -85,7 +96,7 @@ impl References {
 }
 
 fn header_table(ids: &[&String]) -> Node {
-    let mut row = ast::TableRow::default();
+    let mut head = ast::TableHead::default();
     for id in ids {
         let mut text = ast::Text::default();
         text.value = "header".into();
@@ -97,10 +108,11 @@ fn header_table(ids: &[&String]) -> Node {
         cell.header = true;
         cell.attrs = Some(Box::new(attrs));
         cell.children.push(Node::CellParagraph(Box::new(paragraph)));
+        // One row for each cell: the layout of a row costs more than its width.
+        let mut row = ast::TableRow::default();
         row.children.push(Node::TableCell(Box::new(cell)));
+        head.children.push(Node::TableRow(Box::new(row)));
     }
-    let mut head = ast::TableHead::default();
-    head.children.push(Node::TableRow(Box::new(row)));
     let mut table = ast::Table::default();
     table.children.push(Node::TableHead(Box::new(head)));
     Node::Table(Box::new(table))
