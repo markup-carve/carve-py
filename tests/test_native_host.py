@@ -339,11 +339,18 @@ def test_malformed_declaration_gives_the_error_of_the_tree_reader():
         assert (raised.value.name, raised.value.path, raised.value.reason) == ("CarveTreeError", path, reason)
 
 
-def test_envelope_and_document_may_spell_a_replaced_character_differently():
+@pytest.mark.parametrize("outer", [None, "1\0", "1\ufffd"])
+@pytest.mark.parametrize("inner", ["1\0", "1\ufffd"])
+@pytest.mark.parametrize("version", [None, "1\0", "1\ufffd"])
+def test_versions_match_after_the_reader_replaced_a_character(outer, inner, version):
     tree = required_tree()
-    tree["extensions"][0]["version"] = tree["children"][0]["version"] = "1\0"
-    rows = [{**tree["extensions"][0], "version": "1\ufffd"}]
-    renderers = {"ex.note": {"version": "1\ufffd", "interactive": lambda _: "note"}}
-    for result in (carve.render_with_host("", tree=envelope(tree, rows), renderers=renderers),
-                   carve.render_with_host("Hi", transforms=[lambda _: envelope(tree, rows)], renderers=renderers)):
-        assert (result["html"], result["diagnostics"]) == ("note", [])
+    tree["extensions"][0]["version"] = tree["children"][0]["version"] = inner
+    rows = None if outer is None else [{**tree["extensions"][0], "version": outer}]
+    renderer = {"interactive": lambda _: "note"}
+    if version is not None:
+        renderer["version"] = version
+    result = carve.render_with_host("", tree=envelope(tree, rows), renderers={"ex.note": renderer})
+    assert (result["html"], result["diagnostics"]) == ("note", [])
+    renderer["version"] = version or "1\ufffd"
+    result = carve.render_with_host("Hi", transforms=[lambda _: envelope(tree, rows)], renderers={"ex.note": renderer})
+    assert (result["html"], result["diagnostics"]) == ("note", [])

@@ -217,6 +217,11 @@ impl DocumentTransform for PythonTransform {
     }
 }
 
+/// The replacement the tree reader makes in every string (C2-A-044).
+fn replace_nul(text: &str) -> String {
+    text.replace('\0', "\u{fffd}")
+}
+
 #[derive(Default, serde::Deserialize)]
 struct Declared {
     #[serde(default)]
@@ -235,6 +240,9 @@ fn tree_declarations(json: &str) -> Vec<ExtensionDeclaration> {
     let inner: Envelope = serde_json::from_str(json).unwrap_or_default();
     let mut rows = outer.extensions;
     rows.extend(inner.document.extensions);
+    for row in &mut rows {
+        row.version = replace_nul(&row.version);
+    }
     rows
 }
 
@@ -561,6 +569,7 @@ pub(super) fn render_host(
             } else {
                 inferred.to_string()
             };
+            let version = replace_nul(&version);
             let mut channels: Vec<(Channel, PythonRenderer)> = Vec::new();
             if config.is_callable() {
                 let callback = config.unbind();
