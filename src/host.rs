@@ -204,31 +204,46 @@ impl DocumentTransform for PythonTransform {
             let arg = python_json(py, &api::encode_tree(&view)).map_err(engine_error)?;
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             let next = json_text(result.bind(py)).map_err(engine_error)?;
-            let declarations = tree_declarations(result.bind(py))?;
-            let known = registered(&declarations, &self.host);
+            let known = registered(&tree_declarations(&next), &self.host);
             let mut options = api::TreeReadOptions::default();
             options.extensions = &known;
             let tree = api::decode_tree(&next, &options)?;
             self.declarations
                 .write()
                 .map_err(engine_error)?
-                .push(declarations);
+                .push(tree.document().extensions.clone().unwrap_or_default());
             Ok(tree)
         })
     }
 }
 
-fn tree_declarations(tree: &Bound<'_, PyAny>) -> Result<Vec<ExtensionDeclaration>, api::Error> {
-    let rows = tree
-        .cast::<PyDict>()
-        .ok()
-        .and_then(|tree| tree.get_item("extensions").ok().flatten());
-    rows.map_or_else(
-        || Ok(Vec::new()),
-        |rows| {
-            serde_json::from_value(json_value(&rows).map_err(engine_error)?).map_err(engine_error)
-        },
-    )
+/// The replacement the tree reader makes in every string (C2-A-044).
+fn replace_nul(text: &str) -> String {
+    text.replace('\0', "\u{fffd}")
+}
+
+#[derive(Default, serde::Deserialize)]
+struct Declared {
+    #[serde(default)]
+    extensions: Vec<ExtensionDeclaration>,
+}
+
+#[derive(Default, serde::Deserialize)]
+struct Envelope {
+    document: Declared,
+}
+
+/// The declarations in the JSON of a tree, or of an envelope and its document. Each list is read
+/// on its own: a malformed one gives none, and the tree reader reports its error.
+fn tree_declarations(json: &str) -> Vec<ExtensionDeclaration> {
+    let outer: Declared = serde_json::from_str(json).unwrap_or_default();
+    let inner: Envelope = serde_json::from_str(json).unwrap_or_default();
+    let mut rows = outer.extensions;
+    rows.extend(inner.document.extensions);
+    for row in &mut rows {
+        row.version = replace_nul(&row.version);
+    }
+    rows
 }
 
 fn register(
@@ -406,12 +421,11 @@ pub(super) fn render_host(
     let deep = tree_text
         .as_deref()
         .is_some_and(|text| json_depth(text) > SHALLOW_JSON_DEPTH);
-    let known = tree
+    let known = tree_text
+        .as_deref()
         .map(tree_declarations)
-        .transpose()
-        .map_err(|e| super::engine_error(py, &e))?
         .unwrap_or_default();
-    let declarations = Arc::new(RwLock::new(vec![known.clone()]));
+    let declarations = Arc::new(RwLock::new(vec![Vec::new()]));
     let mut members = check_options(options, renderers, py)?;
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
@@ -555,6 +569,7 @@ pub(super) fn render_host(
             } else {
                 inferred.to_string()
             };
+            let version = replace_nul(&version);
             let mut channels: Vec<(Channel, PythonRenderer)> = Vec::new();
             if config.is_callable() {
                 let callback = config.unbind();
@@ -647,6 +662,10 @@ pub(super) fn render_host(
                 api::decode_tree(text, &options)
             })
             .transpose()?;
+        if let Some(tree) = &tree {
+            let declared = tree.document().extensions.clone().unwrap_or_default();
+            *declarations.write().map_err(engine_error)? = vec![declared];
+        }
         if diagnostics {
             let rendered = match &tree {
                 Some(tree) => host.render_tree_with_diagnostics(tree, &opts),
