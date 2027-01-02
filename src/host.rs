@@ -204,15 +204,14 @@ impl DocumentTransform for PythonTransform {
             let arg = python_json(py, &api::encode_tree(&view)).map_err(engine_error)?;
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             let next = json_text(result.bind(py)).map_err(engine_error)?;
-            let declarations = tree_declarations(&next);
-            let known = registered(&declarations, &self.host);
+            let known = registered(&tree_declarations(&next), &self.host);
             let mut options = api::TreeReadOptions::default();
             options.extensions = &known;
             let tree = api::decode_tree(&next, &options)?;
             self.declarations
                 .write()
                 .map_err(engine_error)?
-                .push(declarations);
+                .push(tree.document().extensions.clone().unwrap_or_default());
             Ok(tree)
         })
     }
@@ -234,13 +233,8 @@ struct Envelope {
 fn tree_declarations(json: &str) -> Vec<ExtensionDeclaration> {
     let outer: Declared = serde_json::from_str(json).unwrap_or_default();
     let inner: Envelope = serde_json::from_str(json).unwrap_or_default();
-    let mut rows = inner.document.extensions;
-    for row in outer.extensions {
-        // The document of a callback may declare a name only once.
-        if !rows.contains(&row) {
-            rows.push(row);
-        }
-    }
+    let mut rows = outer.extensions;
+    rows.extend(inner.document.extensions);
     rows
 }
 
@@ -423,7 +417,7 @@ pub(super) fn render_host(
         .as_deref()
         .map(tree_declarations)
         .unwrap_or_default();
-    let declarations = Arc::new(RwLock::new(vec![known.clone()]));
+    let declarations = Arc::new(RwLock::new(vec![Vec::new()]));
     let mut members = check_options(options, renderers, py)?;
     let opts = if let Some(options) = options {
         let value = json_value(options.as_any())?;
@@ -659,6 +653,10 @@ pub(super) fn render_host(
                 api::decode_tree(text, &options)
             })
             .transpose()?;
+        if let Some(tree) = &tree {
+            let declared = tree.document().extensions.clone().unwrap_or_default();
+            *declarations.write().map_err(engine_error)? = vec![declared];
+        }
         if diagnostics {
             let rendered = match &tree {
                 Some(tree) => host.render_tree_with_diagnostics(tree, &opts),

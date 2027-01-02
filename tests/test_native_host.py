@@ -328,9 +328,22 @@ def test_malformed_declaration_gives_the_error_of_the_tree_reader():
     partial = required_tree()
     del partial["extensions"][0]["slots"]
     rows = required_tree()["extensions"]
+    other_version = required_tree()
+    other_version["extensions"][0]["version"] = other_version["children"][0]["version"] = "2"
     for tree, path, reason in ((partial, "/extensions/0/slots", "invalid-extension"),
                                (envelope(partial, rows), "/extensions", "invalid-extension"),
+                               (envelope(other_version, rows), "/extensions", "invalid-extension"),
                                (envelope("x", rows), "/type", "not-a-tree")):
         with pytest.raises(carve.CarveError) as raised:
             carve.render_with_host("", tree=tree, renderers={"ex.note": lambda _: "x"})
         assert (raised.value.name, raised.value.path, raised.value.reason) == ("CarveTreeError", path, reason)
+
+
+def test_envelope_and_document_may_spell_a_replaced_character_differently():
+    tree = required_tree()
+    tree["extensions"][0]["version"] = tree["children"][0]["version"] = "1\0"
+    rows = [{**tree["extensions"][0], "version": "1\ufffd"}]
+    renderers = {"ex.note": {"version": "1\ufffd", "interactive": lambda _: "note"}}
+    for result in (carve.render_with_host("", tree=envelope(tree, rows), renderers=renderers),
+                   carve.render_with_host("Hi", transforms=[lambda _: envelope(tree, rows)], renderers=renderers)):
+        assert (result["html"], result["diagnostics"]) == ("note", [])
