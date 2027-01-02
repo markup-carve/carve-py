@@ -204,7 +204,7 @@ impl DocumentTransform for PythonTransform {
             let arg = python_json(py, &api::encode_tree(&view)).map_err(engine_error)?;
             let result = self.callback.call1(py, (arg,)).map_err(engine_error)?;
             let next = json_text(result.bind(py)).map_err(engine_error)?;
-            let declarations = tree_declarations(result.bind(py))?;
+            let declarations = tree_declarations(&next);
             let known = registered(&declarations, &self.host);
             let mut options = api::TreeReadOptions::default();
             options.extensions = &known;
@@ -218,17 +218,30 @@ impl DocumentTransform for PythonTransform {
     }
 }
 
-fn tree_declarations(tree: &Bound<'_, PyAny>) -> Result<Vec<ExtensionDeclaration>, api::Error> {
-    let rows = tree
-        .cast::<PyDict>()
-        .ok()
-        .and_then(|tree| tree.get_item("extensions").ok().flatten());
-    rows.map_or_else(
-        || Ok(Vec::new()),
-        |rows| {
-            serde_json::from_value(json_value(&rows).map_err(engine_error)?).map_err(engine_error)
-        },
-    )
+#[derive(Default, serde::Deserialize)]
+struct Declared {
+    #[serde(default)]
+    extensions: Vec<ExtensionDeclaration>,
+}
+
+#[derive(Default, serde::Deserialize)]
+struct Envelope {
+    document: Declared,
+}
+
+/// The declarations in the JSON of a tree, or of an envelope and its document. Each list is read
+/// on its own: a malformed one gives none, and the tree reader reports its error.
+fn tree_declarations(json: &str) -> Vec<ExtensionDeclaration> {
+    let outer: Declared = serde_json::from_str(json).unwrap_or_default();
+    let inner: Envelope = serde_json::from_str(json).unwrap_or_default();
+    let mut rows = inner.document.extensions;
+    for row in outer.extensions {
+        // The document of a callback may declare a name only once.
+        if !rows.contains(&row) {
+            rows.push(row);
+        }
+    }
+    rows
 }
 
 fn register(
@@ -406,10 +419,9 @@ pub(super) fn render_host(
     let deep = tree_text
         .as_deref()
         .is_some_and(|text| json_depth(text) > SHALLOW_JSON_DEPTH);
-    let known = tree
+    let known = tree_text
+        .as_deref()
         .map(tree_declarations)
-        .transpose()
-        .map_err(|e| super::engine_error(py, &e))?
         .unwrap_or_default();
     let declarations = Arc::new(RwLock::new(vec![known.clone()]));
     let mut members = check_options(options, renderers, py)?;

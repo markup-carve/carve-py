@@ -294,3 +294,43 @@ def test_refused_transform_keeps_the_declarations_of_its_input():
                                     renderers={"ex.note": lambda _: "<b>note</b>"})
     assert result["html"] == "<b>note</b>"
     assert [entry["code"] for entry in result["diagnostics"]] == ["extension-transform-failed"]
+
+
+def envelope(document, extensions=None):
+    rows = {} if extensions is None else {"extensions": extensions}
+    return {"astVersion": "3.0", **rows, "document": document}
+
+
+def test_envelope_and_document_declarations_are_matched_with_renderers():
+    other = {"name": "ex.other", "version": "1", "required": True, "slots": []}
+    renderers = {"ex.note": lambda node: node["slots"]["title"][0]["value"], "ex.other": lambda _: "x"}
+    for rows in (None, [], [other], [other, *required_tree()["extensions"]]):
+        tree = envelope(required_tree(), rows)
+        for result in (carve.render_with_host("", tree=tree, renderers=renderers),
+                       carve.render_with_host("Hi", transforms=[lambda _, tree=tree: tree], renderers=renderers)):
+            assert (result["html"], result["diagnostics"]) == ("T", [])
+
+
+def test_renderer_takes_version_and_nested_declarations_from_the_document_of_an_envelope():
+    tree = required_tree()
+    tree["extensions"][0]["version"] = tree["children"][0]["version"] = "2"
+    tree["extensions"].append({"name": "ex.inner", "version": "1", "required": False, "slots": ["body"]})
+    tree["children"][0]["children"] = [{"type": "block_extension", "name": "ex.inner", "version": "1",
+                                        "children": [], "fallback": [], "slots": {"body": []}}]
+    seen = []
+    result = carve.render_with_host("", tree=envelope(tree), renderers={
+        "ex.note": lambda node: seen.append(node) or "two"})
+    assert (result["html"], result["diagnostics"]) == ("two", [])
+    assert seen == tree["children"]
+
+
+def test_malformed_declaration_gives_the_error_of_the_tree_reader():
+    partial = required_tree()
+    del partial["extensions"][0]["slots"]
+    rows = required_tree()["extensions"]
+    for tree, path, reason in ((partial, "/extensions/0/slots", "invalid-extension"),
+                               (envelope(partial, rows), "/extensions", "invalid-extension"),
+                               (envelope("x", rows), "/type", "not-a-tree")):
+        with pytest.raises(carve.CarveError) as raised:
+            carve.render_with_host("", tree=tree, renderers={"ex.note": lambda _: "x"})
+        assert (raised.value.name, raised.value.path, raised.value.reason) == ("CarveTreeError", path, reason)
